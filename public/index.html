@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#059669" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>ReembolsaAI — Prestação de Contas com IA</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    @keyframes scanLine {
+      0% { top: 4%; opacity: 0.9; }
+      50% { top: 92%; opacity: 1; }
+      100% { top: 4%; opacity: 0.9; }
+    }
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #10b981, #34d399, #10b981, transparent);
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.85);
+      animation: scanLine 2s ease-in-out infinite;
+    }
+    .timeline-line {
+      position: absolute;
+      left: 15px;
+      top: 12px;
+      bottom: 12px;
+      width: 2px;
+      background: #e2e8f0;
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="receipt-text" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">ReembolsaAI</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block leading-none">Prestação de Contas com IA</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnAiStatus" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium border transition-colors bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100" title="Configurar IA e Relatório">
+          <span id="aiStatusDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="aiStatusLabel">OCR Local</span>
+        </button>
+        <button id="btnOpenSettings" type="button" class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors" title="Configurações">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+        <button id="btnOpenPdfModal" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+          <i data-lucide="file-down" class="w-4 h-4"></i>
+          <span>Gerar PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-medium uppercase tracking-wider">
+          <span>Total a Reembolsar</span>
+          <i data-lucide="wallet" class="w-4 h-4 text-emerald-600"></i>
+        </div>
+        <div class="mt-2">
+          <div id="kpiTotal" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 tracking-tight">R$ 0,00</div>
+          <p id="kpiTotalSub" class="text-xs text-slate-500 mt-1">0 comprovantes registrados</p>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-medium uppercase tracking-wider">
+          <span>Período da Prestação</span>
+          <i data-lucide="calendar-range" class="w-4 h-4 text-indigo-600"></i>
+        </div>
+        <div class="mt-2">
+          <div id="kpiPeriod" class="text-base sm:text-lg font-bold text-slate-900">—</div>
+          <p id="kpiAverage" class="text-xs text-slate-500 mt-1">Ticket médio: R$ 0,00</p>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-medium uppercase tracking-wider">
+          <span>Distribuição por Categoria</span>
+          <i data-lucide="pie-chart" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <div class="mt-2 space-y-2">
+          <div id="categoryBar" class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden flex"></div>
+          <div id="categoryLegend" class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
+            <h2 id="formHeading" class="text-sm font-bold text-slate-900">Capturar Comprovante com IA</h2>
+          </div>
+          <button id="btnSampleReceipt" type="button" class="text-xs font-medium text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+            <span>Testar exemplo</span>
+          </button>
+        </div>
+        <div class="p-5 space-y-4">
+          <div id="dropZone" class="relative rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 hover:bg-slate-50 hover:border-emerald-400 transition-colors p-4 text-center">
+            <div id="uploadPrompt" class="space-y-3 py-2">
+              <div class="w-11 h-11 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                <i data-lucide="camera" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-slate-800">Tire uma foto ou envie o comprovante</p>
+                <p class="text-xs text-slate-500 mt-0.5">A IA identifica local, produto, data, hora e valor automaticamente</p>
+              </div>
+              <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button id="btnStartCamera" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors">
+                  <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                  <span>Tirar Foto</span>
+                </button>
+                <label for="fileInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                  <span>Enviar Imagem</span>
+                </label>
+                <input id="fileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+              </div>
+            </div>
+            <div id="previewContainer" class="hidden relative">
+              <div class="relative mx-auto max-h-56 overflow-hidden rounded-lg border border-slate-200 bg-white flex items-center justify-center">
+                <img id="receiptPreviewImg" src="" alt="Prévia do comprovante" class="max-h-56 w-auto max-w-full object-contain" />
+                <div id="scanOverlay" class="hidden absolute inset-0 bg-slate-900/45 backdrop-blur-[1px] flex flex-col items-center justify-center text-white p-4">
+                  <div class="scan-line"></div>
+                  <div class="bg-slate-900/85 px-3.5 py-2 rounded-xl flex items-center gap-2 text-xs font-semibold shadow-lg">
+                    <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-emerald-400"></i>
+                    <span id="scanStatusText">Extraindo dados com IA...</span>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                <span id="extractionBadge" class="inline-flex items-center gap-1 text-slate-600 font-medium">
+                  <i data-lucide="image" class="w-3.5 h-3.5 text-emerald-600"></i>
+                  <span>Comprovante carregado</span>
+                </span>
+                <div class="flex items-center gap-2">
+                  <button id="btnReanalyze" type="button" class="text-emerald-700 hover:text-emerald-800 font-semibold flex items-center gap-1">
+                    <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                    <span>Reanalisar</span>
+                  </button>
+                  <button id="btnRemoveImage" type="button" class="text-rose-600 hover:text-rose-700 font-semibold">Remover</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <form id="expenseForm" class="space-y-3.5">
+            <input type="hidden" id="editingId" value="" />
+            <div>
+              <label for="inputProduct" class="block text-xs font-semibold text-slate-700 mb-1">Produto / Descrição *</label>
+              <input id="inputProduct" type="text" required placeholder="Ex: Almoço executivo, Corrida Uber, Diária..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="inputLocation" class="block text-xs font-semibold text-slate-700 mb-1">Local / Estabelecimento *</label>
+              <input id="inputLocation" type="text" required placeholder="Ex: Restaurante Sabor Regional, Posto Shell..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="inputDate" class="block text-xs font-semibold text-slate-700 mb-1">Data *</label>
+                <input id="inputDate" type="date" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+              </div>
+              <div>
+                <label for="inputTime" class="block text-xs font-semibold text-slate-700 mb-1">Horário *</label>
+                <input id="inputTime" type="time" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="inputAmount" class="block text-xs font-semibold text-slate-700 mb-1">Valor (R$) *</label>
+                <div class="relative">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">R$</span>
+                  <input id="inputAmount" type="number" step="0.01" min="0.01" required placeholder="0,00" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+                </div>
+              </div>
+              <div>
+                <label for="inputCategory" class="block text-xs font-semibold text-slate-700 mb-1">Categoria</label>
+                <select id="inputCategory" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+                  <option value="Alimentação">Alimentação</option>
+                  <option value="Transporte">Transporte</option>
+                  <option value="Hospedagem">Hospedagem</option>
+                  <option value="Combustível">Combustível</option>
+                  <option value="Material">Material / Escritório</option>
+                  <option value="Outros">Outros</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label for="inputNotes" class="block text-xs font-semibold text-slate-700 mb-1">Observação (opcional)</label>
+              <input id="inputNotes" type="text" placeholder="Ex: Reunião com cliente, NF-e nº 1234..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+            </div>
+            <div class="pt-1 flex items-center gap-2">
+              <button id="btnSubmitExpense" type="submit" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span id="btnSubmitLabel">Adicionar à Timeline</span>
+              </button>
+              <button id="btnResetForm" type="button" class="px-3.5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-medium transition-colors">Limpar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="clock" class="w-4 h-4 text-emerald-600"></i>
+            <h2 class="text-sm font-bold text-slate-900">Timeline Cronológica de Despesas</h2>
+            <span id="timelineCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">0</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnToggleSort" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors">
+              <i data-lucide="arrow-up-narrow-wide" class="w-3.5 h-3.5"></i>
+              <span id="sortLabel">Mais antigos</span>
+            </button>
+            <button id="btnClearAll" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Limpar</span>
+            </button>
+          </div>
+        </div>
+        <div class="px-5 py-3 bg-slate-50/70 border-b border-slate-100 flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="searchInput" type="text" placeholder="Buscar por produto, local ou observação..." class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          </div>
+          <select id="filterCategory" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs sm:text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+            <option value="Todas">Todas as categorias</option>
+            <option value="Alimentação">Alimentação</option>
+            <option value="Transporte">Transporte</option>
+            <option value="Hospedagem">Hospedagem</option>
+            <option value="Combustível">Combustível</option>
+            <option value="Material">Material / Escritório</option>
+            <option value="Outros">Outros</option>
+          </select>
+        </div>
+        <div id="timelineContainer" class="p-5 space-y-6 max-h-[680px] overflow-y-auto custom-scroll"></div>
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-600 uppercase tracking-wide">Total filtrado</span>
+          <span id="filteredTotal" class="text-base sm:text-lg font-extrabold text-emerald-700">R$ 0,00</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="cameraModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="camera" class="w-4 h-4 text-emerald-600"></i><span>Fotografar Comprovante</span></h3>
+        <button id="btnCloseCamera" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-4 bg-slate-950 flex flex-col items-center justify-center min-h-[280px] relative">
+        <video id="cameraVideo" autoplay playsinline class="w-full max-h-80 rounded-lg object-cover hidden"></video>
+        <div id="cameraFallback" class="hidden text-center text-slate-200 space-y-3 p-4">
+          <i data-lucide="camera-off" class="w-9 h-9 text-amber-400 mx-auto"></i>
+          <p id="cameraFallbackMsg" class="text-xs sm:text-sm text-slate-300">Câmera não disponível neste navegador ou permissão negada. Você pode selecionar uma foto do dispositivo.</p>
+          <label for="fileInput" id="btnFallbackUpload" class="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"><i data-lucide="upload" class="w-4 h-4"></i><span>Escolher Foto do Dispositivo</span></label>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-white border-t border-slate-100 flex items-center justify-end gap-2">
+        <button id="btnCancelCamera" type="button" class="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+        <button id="btnCapturePhoto" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"><i data-lucide="aperture" class="w-4 h-4"></i><span>Capturar e Analisar</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="sliders-horizontal" class="w-4 h-4 text-emerald-600"></i><span>Configurações de IA e Relatório</span></h3>
+        <button id="btnCloseSettings" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="settingsForm" class="p-5 space-y-5 overflow-y-auto custom-scroll">
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label for="inputApiKey" class="text-xs font-bold text-slate-800 uppercase tracking-wide">Chave Própria Google Gemini (Opcional)</label>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">Visão Multimodal</span>
+          </div>
+          <input id="inputApiKey" type="password" placeholder="Deixe em branco para usar a IA integrada do servidor" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          <p class="text-[11px] text-slate-500 leading-relaxed">A IA do Gemini já vem integrada no servidor. Preencha apenas se quiser usar sua própria chave pessoal.</p>
+        </div>
+        <div class="border-t border-slate-100 pt-4 space-y-3">
+          <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wide">Cabeçalho do Relatório PDF</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label for="inputEmployee" class="block text-xs font-semibold text-slate-700 mb-1">Colaborador</label><input id="inputEmployee" type="text" placeholder="Seu nome completo" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+            <div><label for="inputDepartment" class="block text-xs font-semibold text-slate-700 mb-1">Departamento / Área</label><input id="inputDepartment" type="text" placeholder="Ex: Comercial, Engenharia" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+            <div><label for="inputCompany" class="block text-xs font-semibold text-slate-700 mb-1">Empresa</label><input id="inputCompany" type="text" placeholder="Nome da empresa" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+            <div><label for="inputCostCenter" class="block text-xs font-semibold text-slate-700 mb-1">Centro de Custo / Viagem</label><input id="inputCostCenter" type="text" placeholder="Ex: CC-204 / Visita SP" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+          </div>
+        </div>
+        <div class="border-t border-slate-100 pt-4 space-y-2.5">
+          <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wide">Backup dos Dados</h4>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnExportJson" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"><i data-lucide="download" class="w-3.5 h-3.5"></i><span>Exportar JSON</span></button>
+            <label for="importJsonInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"><i data-lucide="upload" class="w-3.5 h-3.5"></i><span>Importar JSON</span></label>
+            <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button id="btnCancelSettings" type="button" class="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">Salvar Configurações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="pdfModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="file-text" class="w-4 h-4 text-emerald-600"></i><span>Gerar Relatório de Reembolso (PDF)</span></h3>
+        <button id="btnClosePdfModal" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto custom-scroll">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label for="pdfEmployee" class="block text-xs font-semibold text-slate-700 mb-1">Colaborador</label><input id="pdfEmployee" type="text" placeholder="Nome do colaborador" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+          <div><label for="pdfCompany" class="block text-xs font-semibold text-slate-700 mb-1">Empresa</label><input id="pdfCompany" type="text" placeholder="Nome da empresa" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+          <div><label for="pdfDepartment" class="block text-xs font-semibold text-slate-700 mb-1">Departamento</label><input id="pdfDepartment" type="text" placeholder="Departamento" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+          <div><label for="pdfCostCenter" class="block text-xs font-semibold text-slate-700 mb-1">Centro de Custo / Projeto</label><input id="pdfCostCenter" type="text" placeholder="Ex: Viagem Clientes" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+        </div>
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+          <input id="pdfIncludePhotos" type="checkbox" checked class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500" />
+          <div>
+            <div class="text-xs font-semibold text-slate-800">Anexar fotos dos comprovantes no PDF</div>
+            <div class="text-[11px] text-slate-500">Adiciona páginas finais com as imagens dos recibos numerados para auditoria</div>
+          </div>
+        </label>
+        <div id="pdfSummaryPreview" class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-1.5"></div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button id="btnCancelPdf" type="button" class="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+        <button id="btnDownloadPdf" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm"><i data-lucide="file-down" class="w-4 h-4"></i><span>Baixar PDF para Empresa</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="lightboxModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <div class="min-w-0">
+          <h3 id="lightboxTitle" class="text-sm font-bold text-slate-900 truncate">Comprovante</h3>
+          <p id="lightboxMeta" class="text-xs text-slate-500 truncate"></p>
+        </div>
+        <button id="btnCloseLightbox" type="button" class="text-slate-400 hover:text-slate-700 ml-2"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-4 bg-slate-100 flex items-center justify-center max-h-[70vh] overflow-auto">
+        <img id="lightboxImg" src="" alt="Comprovante ampliado" class="max-w-full max-h-[62vh] rounded-lg shadow-sm object-contain" />
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0"><i data-lucide="alert-triangle" class="w-5 h-5"></i></div>
+        <div>
+          <h3 id="confirmTitle" class="text-sm font-bold text-slate-900">Confirmar exclusão</h3>
+          <p id="confirmMessage" class="text-xs text-slate-600 mt-1">Tem certeza que deseja remover este item?</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btnConfirmCancel" type="button" class="px-3.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+        <button id="btnConfirmOk" type="button" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Remover</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'reembolsa_ai_expenses_v1';
+      const SETTINGS_KEY = 'reembolsa_ai_settings_v1';
+
+      const CATEGORY_COLORS = {
+        'Alimentação': { bg: '#f59e0b', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+        'Transporte': { bg: '#3b82f6', badge: 'bg-blue-50 text-blue-800 border-blue-200' },
+        'Hospedagem': { bg: '#8b5cf6', badge: 'bg-violet-50 text-violet-800 border-violet-200' },
+        'Combustível': { bg: '#ef4444', badge: 'bg-rose-50 text-rose-800 border-rose-200' },
+        'Material': { bg: '#14b8a6', badge: 'bg-teal-50 text-teal-800 border-teal-200' },
+        'Outros': { bg: '#64748b', badge: 'bg-slate-100 text-slate-700 border-slate-200' }
+      };
+
+      const state = {
+        expenses: [],
+        settings: { apiKey: '', employee: '', department: '', company: '', costCenter: '' },
+        sortAsc: true,
+        filterCategory: 'Todas',
+        searchQuery: '',
+        currentImageDataUrl: '',
+        cameraStream: null,
+        pendingConfirmAction: null,
+        sampleIndex: 0,
+        serverAiReady: false
+      };
+
+      function safeGetItem(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+      function safeSetItem(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
+
+      function formatBRL(value) {
+        return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      }
+      function formatDateBR(isoDate) {
+        if (!isoDate || !isoDate.includes('-')) return '—';
+        const p = isoDate.split('-');
+        return `${p[2]}/${p[1]}/${p[0]}`;
+      }
+      function formatDateLongBR(isoDate) {
+        if (!isoDate || !isoDate.includes('-')) return 'Data não informada';
+        const p = isoDate.split('-');
+        const dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        const f = dt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'long', year: 'numeric' });
+        return f.charAt(0).toUpperCase() + f.slice(1);
+      }
+      function todayISO() {
+        const n = new Date();
+        return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+      }
+      function nowTimeHHMM() {
+        const n = new Date();
+        return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+      }
+      function escapeHtml(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const styles = { success: 'bg-emerald-700 text-white', error: 'bg-rose-600 text-white', info: 'bg-slate-900 text-white' };
+        el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300 ${styles[type] || styles.info}`;
+        const iconName = type === 'success' ? 'check-circle-2' : (type === 'error' ? 'alert-circle' : 'info');
+        el.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+        container.appendChild(el);
+        if (window.lucide) window.lucide.createIcons({ nodes: [el] });
+        setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(8px)'; setTimeout(() => el.remove(), 300); }, 3600);
+      }
+
+      function generateReceiptImage({ store, cnpj, address, dateBR, time, item, amount, category }) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 420; canvas.height = 540;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fffdf7'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = '#e5e0d5'; ctx.lineWidth = 2; ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+        ctx.fillStyle = '#1e293b'; ctx.textAlign = 'center'; ctx.font = 'bold 20px monospace';
+        ctx.fillText(store.toUpperCase().slice(0, 26), 210, 56);
+        ctx.font = '13px monospace'; ctx.fillStyle = '#475569';
+        ctx.fillText(`CNPJ: ${cnpj}`, 210, 82); ctx.fillText(address, 210, 102);
+        ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(28, 124); ctx.lineTo(392, 124); ctx.stroke();
+        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 14px monospace';
+        ctx.fillText('CUPOM FISCAL ELETRONICO - NFC-e', 210, 150);
+        ctx.textAlign = 'left'; ctx.font = '13px monospace'; ctx.fillStyle = '#334155';
+        ctx.fillText(`DATA: ${dateBR}`, 32, 186);
+        ctx.textAlign = 'right'; ctx.fillText(`HORA: ${time}`, 388, 186);
+        ctx.beginPath(); ctx.moveTo(28, 206); ctx.lineTo(392, 206); ctx.stroke();
+        ctx.textAlign = 'left'; ctx.font = 'bold 13px monospace'; ctx.fillStyle = '#0f172a';
+        ctx.fillText('ITEM / DESCRICAO', 32, 234); ctx.textAlign = 'right'; ctx.fillText('VALOR', 388, 234);
+        ctx.font = '14px monospace'; ctx.fillStyle = '#1e293b'; ctx.textAlign = 'left';
+        ctx.fillText(`001 ${item.slice(0, 25)}`, 32, 268);
+        ctx.textAlign = 'right'; const valStr = Number(amount).toFixed(2).replace('.', ',');
+        ctx.fillText(`R$ ${valStr}`, 388, 268);
+        ctx.textAlign = 'left'; ctx.font = '12px monospace'; ctx.fillStyle = '#64748b';
+        ctx.fillText(`CATEGORIA: ${category.toUpperCase()}`, 32, 298);
+        ctx.beginPath(); ctx.moveTo(28, 330); ctx.lineTo(392, 330); ctx.stroke();
+        ctx.textAlign = 'left'; ctx.font = 'bold 18px monospace'; ctx.fillStyle = '#0f172a';
+        ctx.fillText('VALOR TOTAL', 32, 370); ctx.textAlign = 'right'; ctx.fillText(`R$ ${valStr}`, 388, 370);
+        ctx.setLineDash([]); ctx.textAlign = 'center'; ctx.font = '12px monospace'; ctx.fillStyle = '#475569';
+        ctx.fillText('PAGAMENTO: CARTAO CORPORATIVO', 210, 412); ctx.fillText('OBRIGADO PELA PREFERENCIA!', 210, 438);
+        ctx.fillStyle = '#1e293b';
+        let bx = 75;
+        for (let i = 0; i < 42; i++) { const w = (i % 3 === 0) ? 4 : ((i % 2 === 0) ? 2 : 3); ctx.fillRect(bx, 462, w, 40); bx += w + 3; }
+        return canvas.toDataURL('image/jpeg', 0.88);
+      }
+
+      const DEMO_RECEIPTS = [
+        { store: 'Posto Shell Avenida', cnpj: '12.345.678/0001-90', address: 'Av. Boa Viagem, 1420 - Recife/PE', date: '2026-12-07', dateBR: '07/12/2026', time: '09:15', item: 'Gasolina Aditivada 28L', amount: 179.20, category: 'Combustível' },
+        { store: 'Cafeteria Grão Mestre', cnpj: '45.987.321/0001-12', address: 'Rua do Bom Jesus, 210 - Recife/PE', date: '2026-12-07', dateBR: '07/12/2026', time: '15:40', item: 'Café Expresso + Pão de Queijo', amount: 24.50, category: 'Alimentação' },
+        { store: 'Kalunga Papelaria', cnpj: '43.283.811/0059-76', address: 'Shopping Recife - Loja 118', date: '2026-12-06', dateBR: '06/12/2026', time: '14:22', item: 'Cabo HDMI + Adaptador USB-C', amount: 118.90, category: 'Material' }
+      ];
+
+      function buildInitialSamples() {
+        const raw = [
+          { id: 'exp-sample-1', product: 'Corrida Aeroporto → Centro', location: 'Uber Viagens Brasil', date: '2026-12-05', time: '08:42', amount: 48.90, category: 'Transporte', notes: 'Deslocamento chegada viagem comercial', cnpj: '17.895.646/0001-87', address: 'Recife/PE' },
+          { id: 'exp-sample-2', product: 'Almoço Executivo + Suco', location: 'Restaurante Sabor Regional', date: '2026-12-05', time: '12:35', amount: 62.50, category: 'Alimentação', notes: 'Almoço após visita técnica', cnpj: '29.412.008/0001-44', address: 'Av. Conselheiro Aguiar, 890' },
+          { id: 'exp-sample-3', product: 'Diária Hospedagem (1 noite)', location: 'Hotel Atlântico Business', date: '2026-12-06', time: '18:10', amount: 340.00, category: 'Hospedagem', notes: 'Check-out com café incluso', cnpj: '08.771.229/0001-05', address: 'Av. Boa Viagem, 3100' }
+        ];
+        return raw.map((item) => ({
+          id: item.id, product: item.product, location: item.location, date: item.date, time: item.time,
+          amount: item.amount, category: item.category, notes: item.notes,
+          image: generateReceiptImage({ store: item.location, cnpj: item.cnpj, address: item.address, dateBR: formatDateBR(item.date), time: item.time, item: item.product, amount: item.amount, category: item.category })
+        }));
+      }
+
+      function loadState() {
+        const savedSettings = safeGetItem(SETTINGS_KEY);
+        if (savedSettings) { try { Object.assign(state.settings, JSON.parse(savedSettings)); } catch (e) {} }
+        const savedExpenses = safeGetItem(STORAGE_KEY);
+        if (savedExpenses) {
+          try { const parsed = JSON.parse(savedExpenses); if (Array.isArray(parsed)) { state.expenses = parsed; return; } } catch (e) {}
+        }
+        state.expenses = buildInitialSamples();
+        saveExpenses();
+      }
+      function saveExpenses() { safeSetItem(STORAGE_KEY, JSON.stringify(state.expenses)); }
+      function saveSettings() { safeSetItem(SETTINGS_KEY, JSON.stringify(state.settings)); updateAiStatusBadge(); }
+
+      function updateAiStatusBadge() {
+        const dot = document.getElementById('aiStatusDot');
+        const label = document.getElementById('aiStatusLabel');
+        if (state.settings.apiKey && state.settings.apiKey.trim().length > 10) {
+          dot.className = 'w-2 h-2 rounded-full bg-indigo-500';
+          label.textContent = 'Gemini IA (Chave Própria)';
+        } else if (state.serverAiReady) {
+          dot.className = 'w-2 h-2 rounded-full bg-indigo-500';
+          label.textContent = 'Gemini IA Integrado';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          label.textContent = 'OCR Local';
+        }
+      }
+
+      function inferCategory(text) {
+        const t = (text || '').toLowerCase();
+        if (/(uber|99|taxi|táxi|estacionamento|pedagio|pedágio|passagem|voo|latam|azul|gol|metro|ônibus|corrida)/.test(t)) return 'Transporte';
+        if (/(gasolina|etanol|diesel|posto|shell|ipiranga|petrobras|combustivel|combustível|abastecimento)/.test(t)) return 'Combustível';
+        if (/(hotel|pousada|hospedagem|diaria|diária|airbnb|ibis|resort)/.test(t)) return 'Hospedagem';
+        if (/(restaurante|almoço|almoco|jantar|cafe|café|lanchonete|padaria|pizza|burger|ifood|refeicao|refeição|suco|agua|água|pão)/.test(t)) return 'Alimentação';
+        if (/(papelaria|kalunga|cabo|adaptador|impressao|impressão|cartucho|caneta|caderno|material|escritorio|escritório)/.test(t)) return 'Material';
+        return 'Outros';
+      }
+
+      function parseReceiptText(rawText) {
+        const lines = (rawText || '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 1);
+        let amount = '';
+        const totalRegex = /(?:valor\s*total|total\s*a\s*pagar|total|valor\s*pago)[^\d]{0,16}(?:r\$\s*)?(\d{1,5}[.,]\d{2})/i;
+        for (const line of lines) {
+          const m = line.match(totalRegex);
+          if (m) { amount = parseFloat(m[1].replace('.', '').replace(',', '.')); if (!isNaN(amount)) break; }
+        }
+        if (!amount) {
+          const allPrices = []; const priceRegex = /(?:r\$\s*)?(\d{1,5}[.,]\d{2})/gi; let m;
+          while ((m = priceRegex.exec(rawText)) !== null) {
+            const val = parseFloat(m[1].replace(/,/g, '.'));
+            if (!isNaN(val) && val > 0 && val < 100000) allPrices.push(val);
+          }
+          if (allPrices.length) amount = Math.max(...allPrices);
+        }
+        let date = todayISO();
+        const dm = rawText.match(/\b(\d{2})[\/\-](\d{2})[\/\-](\d{2,4})\b/);
+        if (dm) {
+          let yyyy = dm[3]; if (yyyy.length === 2) yyyy = '20' + yyyy;
+          if (Number(dm[2]) >= 1 && Number(dm[2]) <= 12 && Number(dm[1]) >= 1 && Number(dm[1]) <= 31) date = `${yyyy}-${dm[2]}-${dm[1]}`;
+        }
+        let time = nowTimeHHMM();
+        const tm = rawText.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+        if (tm) time = `${tm[1].padStart(2, '0')}:${tm[2]}`;
+        let location = '';
+        for (const line of lines.slice(0, 6)) {
+          if (!/(cnpj|cupom|fiscal|nfc-e|extrato|data:|hora:|endereco|endereço|av\.|rua )/i.test(line) && /[a-zA-ZÀ-ÿ]{3,}/.test(line)) {
+            location = line.replace(/[^a-zA-ZÀ-ÿ0-9\s\-&'.]/g, '').trim();
+            if (location.length >= 3) break;
+          }
+        }
+        let product = '';
+        for (const line of lines) {
+          const im = line.match(/^(?:00\d|0\d|\d{1,2})\s+([a-zA-ZÀ-ÿ0-9\s\-\/\+\.]{3,40})/);
+          if (im && !/(cnpj|total|valor|pagamento|cartao|cartão)/i.test(im[1])) { product = im[1].replace(/r\$.*$/i, '').trim(); break; }
+        }
+        if (!product && lines.length > 2) {
+          const cand = lines.find(l => !/(cnpj|cupom|fiscal|data|hora|total|pagamento|obrigado|categoria|av\.|rua )/i.test(l) && l !== location && /[a-zA-ZÀ-ÿ]{4,}/.test(l));
+          if (cand) product = cand.replace(/r\$.*$/i, '').trim();
+        }
+        return {
+          product: product || 'Despesa de comprovante',
+          location: location || 'Estabelecimento identificado',
+          date, time, amount: amount ? Number(amount).toFixed(2) : '',
+          category: inferCategory(`${location} ${product} ${rawText}`)
+        };
+      }
+
+      async function analyzeWithServerBackend(dataUrl) {
+        const response = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageDataUrl: dataUrl })
+        });
+        if (!response.ok) throw new Error(`Erro servidor IA (${response.status})`);
+        const parsed = await response.json();
+        return {
+          product: parsed.product || '',
+          location: parsed.location || '',
+          date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : todayISO(),
+          time: /^\d{2}:\d{2}$/.test(parsed.time || '') ? parsed.time : nowTimeHHMM(),
+          amount: parsed.amount ? Number(parsed.amount).toFixed(2) : '',
+          category: CATEGORY_COLORS[parsed.category] ? parsed.category : inferCategory(`${parsed.location} ${parsed.product}`)
+        };
+      }
+
+      async function analyzeWithGemini(dataUrl) {
+        const apiKey = state.settings.apiKey.trim();
+        const base64Data = dataUrl.split(',')[1];
+        const mimeMatch = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
+        const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+        const promptText = `Você é um assistente de prestação de contas corporativas no Brasil. Analise a imagem deste comprovante/recibo e retorne APENAS um objeto JSON válido (sem markdown, sem crases) com os campos: {"product":"descrição curta","location":"estabelecimento","date":"YYYY-MM-DD","time":"HH:MM","amount":0.00,"category":"Alimentação | Transporte | Hospedagem | Combustível | Material | Outros"}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const response = await fetch(url, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: mimeType, data: base64Data } }] }],
+            generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+          })
+        });
+        if (!response.ok) throw new Error(`Erro API Gemini (${response.status})`);
+        const json = await response.json();
+        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
+        return {
+          product: parsed.product || '', location: parsed.location || '',
+          date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : todayISO(),
+          time: /^\d{2}:\d{2}$/.test(parsed.time || '') ? parsed.time : nowTimeHHMM(),
+          amount: parsed.amount ? Number(parsed.amount).toFixed(2) : '',
+          category: CATEGORY_COLORS[parsed.category] ? parsed.category : inferCategory(`${parsed.location} ${parsed.product}`)
+        };
+      }
+
+      async function runReceiptExtraction(dataUrl, presetDemoData = null) {
+        const scanOverlay = document.getElementById('scanOverlay');
+        const scanStatusText = document.getElementById('scanStatusText');
+        const extractionBadge = document.getElementById('extractionBadge');
+        scanOverlay.classList.remove('hidden');
+
+        try {
+          let extracted = null;
+          let engineLabel = '';
+          const hasOwnKey = state.settings.apiKey && state.settings.apiKey.trim().length > 10;
+
+          if (presetDemoData) {
+            scanStatusText.textContent = 'Analisando comprovante com IA...';
+            await new Promise(r => setTimeout(r, 800));
+            extracted = {
+              product: presetDemoData.item, location: presetDemoData.store,
+              date: presetDemoData.date, time: presetDemoData.time,
+              amount: Number(presetDemoData.amount).toFixed(2), category: presetDemoData.category
+            };
+            engineLabel = 'Extraído com IA (Exemplo)';
+          } else if (state.serverAiReady && !hasOwnKey) {
+            scanStatusText.textContent = 'Analisando foto com Gemini IA integrado...';
+            try {
+              extracted = await analyzeWithServerBackend(dataUrl);
+              engineLabel = 'Extraído com Gemini IA';
+            } catch (err) {
+              scanStatusText.textContent = 'Fallback para OCR local...';
+              const ocrRes = await window.Tesseract.recognize(dataUrl, 'por');
+              extracted = parseReceiptText(ocrRes?.data?.text || '');
+              engineLabel = 'Extraído via OCR Local (fallback)';
+              showToast('IA do servidor indisponível; usamos OCR local.', 'info');
+            }
+          } else if (hasOwnKey) {
+            scanStatusText.textContent = 'Analisando foto com Gemini IA...';
+            try {
+              extracted = await analyzeWithGemini(dataUrl);
+              engineLabel = 'Extraído com Gemini IA';
+            } catch (err) {
+              scanStatusText.textContent = 'Fallback para OCR local...';
+              const ocrRes = await window.Tesseract.recognize(dataUrl, 'por');
+              extracted = parseReceiptText(ocrRes?.data?.text || '');
+              engineLabel = 'Extraído via OCR Local (fallback)';
+              showToast('Chave Gemini falhou; usamos OCR local.', 'info');
+            }
+          } else if (window.Tesseract) {
+            scanStatusText.textContent = 'Lendo comprovante (OCR no navegador)...';
+            const ocrRes = await window.Tesseract.recognize(dataUrl, 'por', {
+              logger: (m) => { if (m.status === 'recognizing text' && typeof m.progress === 'number') scanStatusText.textContent = `Lendo comprovante... ${Math.round(m.progress * 100)}%`; }
+            });
+            extracted = parseReceiptText(ocrRes?.data?.text || '');
+            engineLabel = 'Extraído via OCR Local';
+          }
+
+          if (extracted) {
+            document.getElementById('inputProduct').value = extracted.product || '';
+            document.getElementById('inputLocation').value = extracted.location || '';
+            document.getElementById('inputDate').value = extracted.date || todayISO();
+            document.getElementById('inputTime').value = extracted.time || nowTimeHHMM();
+            document.getElementById('inputAmount').value = extracted.amount || '';
+            document.getElementById('inputCategory').value = extracted.category || 'Outros';
+            extractionBadge.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-600"></i><span class="text-emerald-700 font-semibold">${escapeHtml(engineLabel)}</span>`;
+            if (window.lucide) window.lucide.createIcons({ nodes: [extractionBadge] });
+            showToast('Dados extraídos! Revise e clique em Adicionar à Timeline.', 'success');
+          }
+        } catch (err) {
+          extractionBadge.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5 text-amber-600"></i><span class="text-amber-700">Preencha ou ajuste manualmente</span>`;
+          if (window.lucide) window.lucide.createIcons({ nodes: [extractionBadge] });
+          showToast('Não foi possível ler todos os campos automaticamente.', 'error');
+        } finally {
+          scanOverlay.classList.add('hidden');
+        }
+      }
+
+      function setPreviewImage(dataUrl) {
+        state.currentImageDataUrl = dataUrl;
+        const up = document.getElementById('uploadPrompt');
+        const prev = document.getElementById('previewContainer');
+        const img = document.getElementById('receiptPreviewImg');
+        if (dataUrl) { img.src = dataUrl; up.classList.add('hidden'); prev.classList.remove('hidden'); }
+        else { img.src = ''; up.classList.remove('hidden'); prev.classList.add('hidden'); }
+      }
+
+      function handleFileSelected(file) {
+        if (!file || !file.type.startsWith('image/')) { showToast('Selecione uma imagem válida.', 'error'); return; }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1200; let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) { const r = Math.min(maxDim / w, maxDim / h); w = Math.round(w * r); h = Math.round(h * r); }
+            const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            const compressed = canvas.toDataURL('image/jpeg', 0.82);
+            setPreviewImage(compressed);
+            runReceiptExtraction(compressed);
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function resetForm() {
+        document.getElementById('expenseForm').reset();
+        document.getElementById('editingId').value = '';
+        document.getElementById('inputDate').value = todayISO();
+        document.getElementById('inputTime').value = nowTimeHHMM();
+        document.getElementById('formHeading').textContent = 'Capturar Comprovante com IA';
+        document.getElementById('btnSubmitLabel').textContent = 'Adicionar à Timeline';
+        setPreviewImage('');
+        document.getElementById('fileInput').value = '';
+      }
+
+      function getSortedFilteredExpenses() {
+        const q = state.searchQuery.trim().toLowerCase();
+        const filtered = state.expenses.filter((exp) => {
+          if (state.filterCategory !== 'Todas' && exp.category !== state.filterCategory) return false;
+          if (q && !`${exp.product} ${exp.location} ${exp.notes || ''} ${exp.category}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        filtered.sort((a, b) => {
+          const ka = `${a.date || '0000-00-00'}T${a.time || '00:00'}`;
+          const kb = `${b.date || '0000-00-00'}T${b.time || '00:00'}`;
+          return state.sortAsc ? ka.localeCompare(kb) : kb.localeCompare(ka);
+        });
+        return filtered;
+      }
+
+      function renderAll() { renderKPIs(); renderTimeline(); if (window.lucide) window.lucide.createIcons(); }
+
+      function renderKPIs() {
+        const list = state.expenses;
+        const total = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const count = list.length;
+        document.getElementById('kpiTotal').textContent = formatBRL(total);
+        document.getElementById('kpiTotalSub').textContent = count === 1 ? '1 comprovante registrado' : `${count} comprovantes registrados`;
+        document.getElementById('kpiAverage').textContent = `Ticket médio: ${formatBRL(count > 0 ? total / count : 0)}`;
+        if (count > 0) {
+          const dates = list.map(e => e.date).filter(Boolean).sort();
+          const first = formatDateBR(dates[0]), last = formatDateBR(dates[dates.length - 1]);
+          document.getElementById('kpiPeriod').textContent = first === last ? first : `${first} – ${last}`;
+        } else { document.getElementById('kpiPeriod').textContent = 'Sem despesas'; }
+
+        const byCat = {};
+        for (const e of list) { const c = e.category || 'Outros'; byCat[c] = (byCat[c] || 0) + (Number(e.amount) || 0); }
+        const barEl = document.getElementById('categoryBar'), legendEl = document.getElementById('categoryLegend');
+        barEl.innerHTML = ''; legendEl.innerHTML = '';
+        if (total <= 0) { legendEl.innerHTML = '<span class="text-slate-400">Adicione despesas para ver a distribuição</span>'; return; }
+        Object.entries(byCat).sort((a, b) => b[1] - a[1]).forEach(([cat, val]) => {
+          const pct = (val / total) * 100;
+          const color = (CATEGORY_COLORS[cat] || CATEGORY_COLORS['Outros']).bg;
+          const seg = document.createElement('div'); seg.style.width = `${pct}%`; seg.style.backgroundColor = color;
+          barEl.appendChild(seg);
+          const item = document.createElement('span'); item.className = 'inline-flex items-center gap-1';
+          item.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></span><span>${escapeHtml(cat)} <strong>${pct.toFixed(0)}%</strong></span>`;
+          legendEl.appendChild(item);
+        });
+      }
+
+      function renderTimeline() {
+        const container = document.getElementById('timelineContainer');
+        const items = getSortedFilteredExpenses();
+        document.getElementById('timelineCountBadge').textContent = String(items.length);
+        document.getElementById('filteredTotal').textContent = formatBRL(items.reduce((s, e) => s + (Number(e.amount) || 0), 0));
+        if (items.length === 0) {
+          container.innerHTML = `<div class="py-12 text-center space-y-2.5"><div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto"><i data-lucide="receipt" class="w-6 h-6"></i></div><p class="text-sm font-semibold text-slate-700">Nenhum comprovante encontrado</p><p class="text-xs text-slate-500 max-w-xs mx-auto">Tire uma foto, envie um recibo ou ajuste os filtros.</p></div>`;
+          return;
+        }
+        const groups = new Map();
+        for (const exp of items) { const k = exp.date || 'Sem data'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(exp); }
+        let html = '';
+        for (const [dateKey, dayItems] of groups.entries()) {
+          const daySum = dayItems.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+          html += `<div class="space-y-3"><div class="flex items-center justify-between gap-2"><div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-bold"><i data-lucide="calendar" class="w-3.5 h-3.5 text-emerald-600"></i><span>${escapeHtml(formatDateLongBR(dateKey))}</span></div><span class="text-xs font-semibold text-slate-500">Subtotal: <strong class="text-slate-800">${formatBRL(daySum)}</strong></span></div><div class="relative pl-9 space-y-3"><div class="timeline-line"></div>${dayItems.map(renderTimelineCard).join('')}</div></div>`;
+        }
+        container.innerHTML = html;
+      }
+
+      function renderTimelineCard(exp) {
+        const catStyle = (CATEGORY_COLORS[exp.category] || CATEGORY_COLORS['Outros']).badge;
+        const thumbHtml = exp.image
+          ? `<button type="button" data-action="zoom" data-id="${escapeHtml(exp.id)}" class="w-14 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 shrink-0 hover:ring-2 hover:ring-emerald-500 transition-all group relative"><img src="${exp.image}" alt="Recibo" class="w-full h-full object-cover" /><span class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/25 flex items-center justify-center"><i data-lucide="zoom-in" class="w-4 h-4 text-white opacity-0 group-hover:opacity-100"></i></span></button>`
+          : `<div class="w-14 h-16 rounded-lg border border-dashed border-slate-200 bg-slate-50 shrink-0 flex items-center justify-center text-slate-300"><i data-lucide="receipt" class="w-5 h-5"></i></div>`;
+        return `<div class="relative"><div class="absolute -left-[29px] top-4 w-3.5 h-3.5 rounded-full bg-white border-[3px] border-emerald-500 shadow-sm"></div><div class="rounded-xl border border-slate-200 bg-white hover:border-emerald-300 hover:shadow-sm transition-all p-3.5 flex gap-3 items-start">${thumbHtml}<div class="flex-1 min-w-0"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center flex-wrap gap-1.5 mb-1"><span class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md"><i data-lucide="clock" class="w-3 h-3 text-slate-400"></i>${escapeHtml(exp.time || '--:--')}</span><span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${catStyle}">${escapeHtml(exp.category || 'Outros')}</span></div><h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(exp.product)}</h3><p class="text-xs text-slate-600 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="map-pin" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate">${escapeHtml(exp.location)}</span></p>${exp.notes ? `<p class="text-[11px] text-slate-500 mt-1 line-clamp-1">${escapeHtml(exp.notes)}</p>` : ''}</div><div class="text-right shrink-0 flex flex-col items-end justify-between gap-2"><div class="text-sm sm:text-base font-extrabold text-emerald-700">${formatBRL(exp.amount)}</div><div class="flex items-center gap-1"><button type="button" data-action="edit" data-id="${escapeHtml(exp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button type="button" data-action="delete" data-id="${escapeHtml(exp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div></div></div></div></div>`;
+      }
+
+      async function openCameraModal() {
+        const modal = document.getElementById('cameraModal'), video = document.getElementById('cameraVideo');
+        const fallback = document.getElementById('cameraFallback'), btnCapture = document.getElementById('btnCapturePhoto');
+        modal.classList.remove('hidden'); video.classList.add('hidden'); fallback.classList.add('hidden'); btnCapture.disabled = true;
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Câmera indisponível');
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+          state.cameraStream = stream; video.srcObject = stream; video.classList.remove('hidden'); btnCapture.disabled = false;
+        } catch (err) { fallback.classList.remove('hidden'); btnCapture.disabled = true; }
+      }
+      function closeCameraModal() {
+        document.getElementById('cameraModal').classList.add('hidden');
+        if (state.cameraStream) { state.cameraStream.getTracks().forEach(t => t.stop()); state.cameraStream = null; }
+      }
+      function captureFromCamera() {
+        const video = document.getElementById('cameraVideo');
+        if (!video.videoWidth) return;
+        const canvas = document.createElement('canvas'); canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        closeCameraModal(); setPreviewImage(dataUrl); runReceiptExtraction(dataUrl);
+      }
+
+      function openConfirm(title, message, onConfirm) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMessage').textContent = message;
+        state.pendingConfirmAction = onConfirm;
+        document.getElementById('confirmModal').classList.remove('hidden');
+      }
+      function closeConfirm() { document.getElementById('confirmModal').classList.add('hidden'); state.pendingConfirmAction = null; }
+
+      function openPdfModal() {
+        if (state.expenses.length === 0) { showToast('Adicione pelo menos um comprovante antes de gerar o PDF.', 'error'); return; }
+        document.getElementById('pdfEmployee').value = state.settings.employee || '';
+        document.getElementById('pdfCompany').value = state.settings.company || '';
+        document.getElementById('pdfDepartment').value = state.settings.department || '';
+        document.getElementById('pdfCostCenter').value = state.settings.costCenter || '';
+        const sorted = [...state.expenses].sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
+        const total = sorted.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const withPhotos = sorted.filter(e => Boolean(e.image)).length;
+        const first = formatDateBR(sorted[0].date), last = formatDateBR(sorted[sorted.length - 1].date);
+        document.getElementById('pdfSummaryPreview').innerHTML = `<div class="flex items-center justify-between text-xs text-emerald-900"><span class="font-semibold">Total a Reembolsar</span><span class="text-base font-extrabold text-emerald-700">${formatBRL(total)}</span></div><div class="flex items-center justify-between text-xs text-emerald-800"><span>Comprovantes em ordem cronológica</span><span class="font-semibold">${sorted.length} itens (${withPhotos} com foto)</span></div><div class="flex items-center justify-between text-xs text-emerald-800"><span>Período coberto</span><span class="font-semibold">${first === last ? first : `${first} a ${last}`}</span></div>`;
+        document.getElementById('pdfModal').classList.remove('hidden');
+      }
+
+      function generatePDFReport() {
+        if (!window.jspdf || !window.jspdf.jsPDF) { showToast('Biblioteca de PDF carregando...', 'error'); return; }
+        state.settings.employee = document.getElementById('pdfEmployee').value.trim();
+        state.settings.company = document.getElementById('pdfCompany').value.trim();
+        state.settings.department = document.getElementById('pdfDepartment').value.trim();
+        state.settings.costCenter = document.getElementById('pdfCostCenter').value.trim();
+        saveSettings();
+        const includePhotos = document.getElementById('pdfIncludePhotos').checked;
+        const sorted = [...state.expenses].sort((a, b) => `${a.date || ''}T${a.time || ''}`.localeCompare(`${b.date || ''}T${b.time || ''}`));
+        const total = sorted.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const pageWidth = doc.internal.pageSize.getWidth(), pageHeight = doc.internal.pageSize.getHeight();
+
+        doc.setFillColor(5, 150, 105); doc.rect(0, 0, pageWidth, 28, 'F');
+        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
+        doc.text('RELATÓRIO DE PRESTAÇÃO DE CONTAS', 14, 13);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+        doc.text('Solicitação de Reembolso de Despesas Corporativas', 14, 20);
+        doc.setFontSize(9); doc.text(`Emitido em: ${new Date().toLocaleDateString('pt-BR')}`, pageWidth - 14, 13, { align: 'right' });
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(`TOTAL: ${formatBRL(total)}`, pageWidth - 14, 21, { align: 'right' });
+
+        doc.setDrawColor(226, 232, 240); doc.setFillColor(248, 250, 252);
+        doc.roundedRect(14, 34, pageWidth - 28, 24, 2.5, 2.5, 'FD');
+        doc.setTextColor(71, 85, 105); doc.setFontSize(8.5); doc.setFont('helvetica', 'bold');
+        doc.text('COLABORADOR:', 18, 41); doc.text('DEPARTAMENTO:', 18, 48); doc.text('PERÍODO:', 18, 55);
+        doc.text('EMPRESA:', 110, 41); doc.text('CENTRO DE CUSTO:', 110, 48); doc.text('QTD. ITENS:', 110, 55);
+        const firstDate = formatDateBR(sorted[0]?.date), lastDate = formatDateBR(sorted[sorted.length - 1]?.date);
+        doc.setFont('helvetica', 'normal'); doc.setTextColor(15, 23, 42);
+        doc.text(state.settings.employee || 'Não informado', 46, 41);
+        doc.text(state.settings.department || 'Não informado', 46, 48);
+        doc.text(firstDate === lastDate ? firstDate : `${firstDate} a ${lastDate}`, 46, 55);
+        doc.text(state.settings.company || 'Não informado', 143, 41);
+        doc.text(state.settings.costCenter || 'Não informado', 143, 48);
+        doc.text(`${sorted.length} comprovante(s)`, 143, 55);
+
+        doc.autoTable({
+          startY: 64,
+          head: [['#', 'Data / Hora', 'Estabelecimento', 'Produto / Descrição', 'Categoria', 'Valor']],
+          body: sorted.map((exp, idx) => [String(idx + 1).padStart(2, '0'), `${formatDateBR(exp.date)}\n${exp.time || '--:--'}`, exp.location || '—', exp.notes ? `${exp.product}\n(${exp.notes})` : (exp.product || '—'), exp.category || 'Outros', formatBRL(exp.amount)]),
+          foot: [['', '', '', '', 'TOTAL A REEMBOLSAR', formatBRL(total)]],
+          theme: 'grid',
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          footStyles: { fillColor: [236, 253, 245], textColor: [4, 120, 87], fontSize: 9.5, fontStyle: 'bold' },
+          styles: { fontSize: 8.2, cellPadding: 2.8, textColor: [30, 41, 59], valign: 'middle' },
+          columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 24, halign: 'center' }, 2: { cellWidth: 38 }, 3: { cellWidth: 56 }, 4: { cellWidth: 26, halign: 'center' }, 5: { cellWidth: 28, halign: 'right', fontStyle: 'bold' } },
+          margin: { left: 14, right: 14 }
+        });
+
+        let finalY = doc.lastAutoTable.finalY + 8;
+        const catTotals = {};
+        for (const e of sorted) { const c = e.category || 'Outros'; catTotals[c] = (catTotals[c] || 0) + (Number(e.amount) || 0); }
+        if (finalY > pageHeight - 60) { doc.addPage(); finalY = 20; }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(15, 23, 42);
+        doc.text('Resumo por Categoria', 14, finalY);
+        doc.autoTable({
+          startY: finalY + 3,
+          head: [['Categoria', 'Participação', 'Subtotal']],
+          body: Object.entries(catTotals).sort((a, b) => b[1] - a[1]).map(([cat, val]) => [cat, `${total > 0 ? ((val / total) * 100).toFixed(1) : '0.0'}%`, formatBRL(val)]),
+          theme: 'striped', headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 8.5 },
+          styles: { fontSize: 8.5, cellPadding: 2.5 },
+          columnStyles: { 0: { cellWidth: 70 }, 1: { cellWidth: 30, halign: 'center' }, 2: { cellWidth: 40, halign: 'right', fontStyle: 'bold' } },
+          margin: { left: 14, right: 14 }
+        });
+
+        let sigY = doc.lastAutoTable.finalY + 22;
+        if (sigY > pageHeight - 25) { doc.addPage(); sigY = 35; }
+        doc.setDrawColor(148, 163, 184); doc.line(20, sigY, 90, sigY); doc.line(120, sigY, 190, sigY);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(71, 85, 105);
+        doc.text(state.settings.employee || 'Assinatura do Colaborador', 55, sigY + 5, { align: 'center' });
+        doc.text('Aprovação / Financeiro', 155, sigY + 5, { align: 'center' });
+
+        if (includePhotos) {
+          const withImg = sorted.map((exp, idx) => ({ exp, num: idx + 1 })).filter(i => Boolean(i.exp.image));
+          if (withImg.length > 0) {
+            doc.addPage(); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(15, 23, 42);
+            doc.text('Anexo: Comprovantes Fotográficos', 14, 18);
+            const colW = 86, cardH = 116, gapX = 10, gapY = 10;
+            withImg.forEach((entry, i) => {
+              const pos = i % 4;
+              if (i > 0 && pos === 0) { doc.addPage(); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(15, 23, 42); doc.text('Anexo: Comprovantes Fotográficos (cont.)', 14, 18); }
+              const x = 14 + (pos % 2) * (colW + gapX), y = 26 + Math.floor(pos / 2) * (cardH + gapY);
+              doc.setDrawColor(203, 213, 225); doc.roundedRect(x, y, colW, cardH, 2, 2);
+              doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42);
+              doc.text(`#${String(entry.num).padStart(2, '0')} - ${entry.exp.location}`.slice(0, 38), x + 3, y + 6.5);
+              doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8); doc.setTextColor(71, 85, 105);
+              doc.text(`${formatDateBR(entry.exp.date)} ${entry.exp.time || ''} | ${formatBRL(entry.exp.amount)}`, x + 3, y + 11.5);
+              try { doc.addImage(entry.exp.image, entry.exp.image.includes('image/png') ? 'PNG' : 'JPEG', x + 4, y + 15, colW - 8, cardH - 19, undefined, 'FAST'); }
+              catch (e) { doc.text('Imagem indisponível', x + 10, y + 55); }
+            });
+          }
+        }
+
+        const safeName = (state.settings.employee || 'reembolso').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+        const fileName = `prestacao_contas_${safeName}_${todayISO()}.pdf`;
+        doc.save(fileName);
+        document.getElementById('pdfModal').classList.add('hidden');
+        showToast(`PDF "${fileName}" gerado com sucesso!`, 'success');
+      }
+
+      function bindEvents() {
+        document.getElementById('fileInput').addEventListener('change', (e) => { if (e.target.files?.[0]) { closeCameraModal(); handleFileSelected(e.target.files[0]); } });
+        const dropZone = document.getElementById('dropZone');
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-emerald-500', 'bg-emerald-50/40'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-emerald-500', 'bg-emerald-50/40'));
+        dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('border-emerald-500', 'bg-emerald-50/40'); if (e.dataTransfer.files?.[0]) handleFileSelected(e.dataTransfer.files[0]); });
+
+        document.getElementById('btnStartCamera').addEventListener('click', openCameraModal);
+        document.getElementById('btnCloseCamera').addEventListener('click', closeCameraModal);
+        document.getElementById('btnCancelCamera').addEventListener('click', closeCameraModal);
+        document.getElementById('btnCapturePhoto').addEventListener('click', captureFromCamera);
+        document.getElementById('btnRemoveImage').addEventListener('click', () => { setPreviewImage(''); document.getElementById('fileInput').value = ''; });
+        document.getElementById('btnReanalyze').addEventListener('click', () => { if (state.currentImageDataUrl) runReceiptExtraction(state.currentImageDataUrl); });
+        document.getElementById('btnSampleReceipt').addEventListener('click', () => {
+          const sample = DEMO_RECEIPTS[state.sampleIndex % DEMO_RECEIPTS.length];
+          state.sampleIndex += 1;
+          const imgUrl = generateReceiptImage(sample);
+          setPreviewImage(imgUrl);
+          runReceiptExtraction(imgUrl, sample);
+        });
+
+        document.getElementById('expenseForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const product = document.getElementById('inputProduct').value.trim();
+          const location = document.getElementById('inputLocation').value.trim();
+          const date = document.getElementById('inputDate').value;
+          const time = document.getElementById('inputTime').value;
+          const amount = parseFloat(document.getElementById('inputAmount').value);
+          const category = document.getElementById('inputCategory').value;
+          const notes = document.getElementById('inputNotes').value.trim();
+          const editingId = document.getElementById('editingId').value;
+          if (!product || !location || !date || isNaN(amount) || amount <= 0) { showToast('Preencha os campos obrigatórios.', 'error'); return; }
+          if (editingId) {
+            const idx = state.expenses.findIndex(i => i.id === editingId);
+            if (idx !== -1) { state.expenses[idx] = { ...state.expenses[idx], product, location, date, time: time || '00:00', amount: Number(amount.toFixed(2)), category, notes, image: state.currentImageDataUrl || '' }; showToast('Despesa atualizada.', 'success'); }
+          } else {
+            state.expenses.push({ id: 'exp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), product, location, date, time: time || '00:00', amount: Number(amount.toFixed(2)), category, notes, image: state.currentImageDataUrl || '' });
+            showToast('Comprovante adicionado em ordem cronológica!', 'success');
+          }
+          saveExpenses(); resetForm(); renderAll();
+        });
+        document.getElementById('btnResetForm').addEventListener('click', resetForm);
+
+        document.getElementById('timelineContainer').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const action = btn.getAttribute('data-action'), id = btn.getAttribute('data-id');
+          const exp = state.expenses.find(i => i.id === id);
+          if (!exp) return;
+          if (action === 'zoom' && exp.image) {
+            document.getElementById('lightboxTitle').textContent = exp.location;
+            document.getElementById('lightboxMeta').textContent = `${exp.product} • ${formatDateBR(exp.date)} ${exp.time} • ${formatBRL(exp.amount)}`;
+            document.getElementById('lightboxImg').src = exp.image;
+            document.getElementById('lightboxModal').classList.remove('hidden');
+          } else if (action === 'edit') {
+            document.getElementById('editingId').value = exp.id;
+            document.getElementById('inputProduct').value = exp.product;
+            document.getElementById('inputLocation').value = exp.location;
+            document.getElementById('inputDate').value = exp.date;
+            document.getElementById('inputTime').value = exp.time;
+            document.getElementById('inputAmount').value = Number(exp.amount).toFixed(2);
+            document.getElementById('inputCategory').value = exp.category;
+            document.getElementById('inputNotes').value = exp.notes || '';
+            setPreviewImage(exp.image || '');
+            document.getElementById('formHeading').textContent = 'Editar Comprovante';
+            document.getElementById('btnSubmitLabel').textContent = 'Salvar Alterações';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else if (action === 'delete') {
+            openConfirm('Excluir comprovante', `Remover "${exp.product}" (${formatBRL(exp.amount)})?`, () => {
+              state.expenses = state.expenses.filter(i => i.id !== id);
+              if (document.getElementById('editingId').value === id) resetForm();
+              saveExpenses(); renderAll(); showToast('Comprovante removido.', 'info');
+            });
+          }
+        });
+
+        document.getElementById('searchInput').addEventListener('input', (e) => { state.searchQuery = e.target.value; renderTimeline(); if (window.lucide) window.lucide.createIcons(); });
+        document.getElementById('filterCategory').addEventListener('change', (e) => { state.filterCategory = e.target.value; renderTimeline(); if (window.lucide) window.lucide.createIcons(); });
+        document.getElementById('btnToggleSort').addEventListener('click', () => { state.sortAsc = !state.sortAsc; document.getElementById('sortLabel').textContent = state.sortAsc ? 'Mais antigos' : 'Mais recentes'; renderTimeline(); if (window.lucide) window.lucide.createIcons(); });
+        document.getElementById('btnClearAll').addEventListener('click', () => {
+          if (state.expenses.length === 0) return;
+          openConfirm('Limpar toda a timeline', 'Todos os comprovantes armazenados serão removidos. Deseja continuar?', () => {
+            state.expenses = []; saveExpenses(); resetForm(); renderAll(); showToast('Todas as despesas foram removidas.', 'info');
+          });
+        });
+
+        document.getElementById('btnConfirmCancel').addEventListener('click', closeConfirm);
+        document.getElementById('btnConfirmOk').addEventListener('click', () => { if (typeof state.pendingConfirmAction === 'function') state.pendingConfirmAction(); closeConfirm(); });
+        document.getElementById('btnCloseLightbox').addEventListener('click', () => document.getElementById('lightboxModal').classList.add('hidden'));
+        document.getElementById('lightboxModal').addEventListener('click', (e) => { if (e.target.id === 'lightboxModal') document.getElementById('lightboxModal').classList.add('hidden'); });
+
+        const openSettings = () => {
+          document.getElementById('inputApiKey').value = state.settings.apiKey || '';
+          document.getElementById('inputEmployee').value = state.settings.employee || '';
+          document.getElementById('inputDepartment').value = state.settings.department || '';
+          document.getElementById('inputCompany').value = state.settings.company || '';
+          document.getElementById('inputCostCenter').value = state.settings.costCenter || '';
+          document.getElementById('settingsModal').classList.remove('hidden');
+        };
+        const closeSettings = () => document.getElementById('settingsModal').classList.add('hidden');
+        document.getElementById('btnOpenSettings').addEventListener('click', openSettings);
+        document.getElementById('btnAiStatus').addEventListener('click', openSettings);
+        document.getElementById('btnCloseSettings').addEventListener('click', closeSettings);
+        document.getElementById('btnCancelSettings').addEventListener('click', closeSettings);
+        document.getElementById('settingsForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          state.settings.apiKey = document.getElementById('inputApiKey').value.trim();
+          state.settings.employee = document.getElementById('inputEmployee').value.trim();
+          state.settings.department = document.getElementById('inputDepartment').value.trim();
+          state.settings.company = document.getElementById('inputCompany').value.trim();
+          state.settings.costCenter = document.getElementById('inputCostCenter').value.trim();
+          saveSettings(); closeSettings(); showToast('Configurações salvas.', 'success');
+        });
+
+        document.getElementById('btnExportJson').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify({ settings: state.settings, expenses: state.expenses }, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob); const a = document.createElement('a');
+          a.href = url; a.download = `reembolsa_ai_backup_${todayISO()}.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+          showToast('Backup JSON exportado.', 'success');
+        });
+        document.getElementById('importJsonInput').addEventListener('change', (e) => {
+          const file = e.target.files?.[0]; if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const data = JSON.parse(ev.target.result);
+              if (!Array.isArray(data.expenses)) throw new Error('inválido');
+              state.expenses = data.expenses; if (data.settings) Object.assign(state.settings, data.settings);
+              saveExpenses(); saveSettings(); renderAll(); closeSettings(); showToast(`${state.expenses.length} comprovantes importados!`, 'success');
+            } catch (err) { showToast('Arquivo JSON inválido.', 'error'); }
+          };
+          reader.readAsText(file); e.target.value = '';
+        });
+
+        document.getElementById('btnOpenPdfModal').addEventListener('click', openPdfModal);
+        document.getElementById('btnClosePdfModal').addEventListener('click', () => document.getElementById('pdfModal').classList.add('hidden'));
+        document.getElementById('btnCancelPdf').addEventListener('click', () => document.getElementById('pdfModal').classList.add('hidden'));
+        document.getElementById('btnDownloadPdf').addEventListener('click', generatePDFReport);
+      }
+
+      async function checkServerHealth() {
+        try {
+          const res = await fetch('/health');
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.geminiConfigured) { state.serverAiReady = true; updateAiStatusBadge(); }
+          }
+        } catch (e) {}
+      }
+
+      function init() {
+        loadState();
+        updateAiStatusBadge();
+        document.getElementById('inputDate').value = todayISO();
+        document.getElementById('inputTime').value = nowTimeHHMM();
+        bindEvents();
+        renderAll();
+        checkServerHealth();
+      }
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
