@@ -46,6 +46,52 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
+  <!-- Mandatory Auth Gate Screen (shown while checking session or logged out) -->
+  <div id="authGateOverlay" class="fixed inset-0 z-[60] bg-slate-50 flex items-center justify-center p-5">
+    <div class="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-7 space-y-5">
+      <div class="text-center space-y-2">
+        <div class="w-14 h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mx-auto shadow-md">
+          <i data-lucide="receipt-text" class="w-7 h-7"></i>
+        </div>
+        <div>
+          <div class="inline-flex items-center gap-1.5">
+            <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">ReembolsaAI</h1>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">v2.4.0</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Prestação de contas com Gemini 3.8 Live e relatório em PDF</p>
+        </div>
+      </div>
+
+      <div id="authGateLoading" class="py-4 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+        <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-emerald-600"></i>
+        <span>Verificando sua conta...</span>
+      </div>
+
+      <div id="authGateControls" class="hidden space-y-4">
+        <button id="btnGateGoogleLogin" type="button" class="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm transition-colors">
+          <svg class="w-4 h-4 bg-white rounded-full p-0.5" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>
+          <span>Continuar com Google</span>
+        </button>
+
+        <div class="relative flex items-center">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="shrink mx-3 text-[11px] font-medium text-slate-400 uppercase">ou e-mail e senha</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+
+        <form id="gateEmailForm" class="space-y-2.5">
+          <input id="gateEmail" type="email" required placeholder="Seu e-mail" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          <input id="gatePassword" type="password" required minlength="6" placeholder="Senha (mín. 6 caracteres)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="submit" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">Entrar</button>
+            <button id="btnGateSignUp" type="button" class="px-3.5 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold">Criar Conta</button>
+          </div>
+        </form>
+        <p id="gateErrorMsg" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+      </div>
+    </div>
+  </div>
+
   <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -53,7 +99,7 @@
           <i data-lucide="receipt-text" class="w-5 h-5"></i>
         </div>
         <div class="min-w-0">
-          <div class="flex items-center gap-1.5"><h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">ReembolsaAI</h1><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">v2.3.0</span></div>
+          <div class="flex items-center gap-1.5"><h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">ReembolsaAI</h1><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">v2.4.0</span></div>
           <p class="text-[11px] text-slate-500 hidden sm:block leading-none">Prestação de Contas com IA</p>
         </div>
       </div>
@@ -726,8 +772,7 @@
             }
           } catch (e) {}
         }
-        state.expenses = buildInitialSamples();
-        saveExpenses();
+        state.expenses = [];
       }
       function saveExpenses() {
         idbSet(STORAGE_KEY, state.expenses);
@@ -1786,6 +1831,18 @@
           outView?.classList.remove('hidden');
           inView?.classList.add('hidden');
         }
+        const gate = document.getElementById('authGateOverlay');
+        const gateLoad = document.getElementById('authGateLoading');
+        const gateCtrl = document.getElementById('authGateControls');
+        if (gate) {
+          if (currentUser) {
+            gate.classList.add('hidden');
+          } else {
+            gate.classList.remove('hidden');
+            gateLoad?.classList.add('hidden');
+            gateCtrl?.classList.remove('hidden');
+          }
+        }
         if (window.lucide) window.lucide.createIcons();
       }
 
@@ -1917,6 +1974,7 @@
         if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
         el.textContent = msg;
         el.classList.remove('hidden');
+        const ge = document.getElementById('gateErrorMsg'); if (ge) { ge.textContent = msg; ge.classList.remove('hidden'); }
       }
 
       function bindAuthEvents() {
@@ -1927,6 +1985,42 @@
         };
         const closeAuth = () => document.getElementById('authModal').classList.add('hidden');
         document.getElementById('btnOpenAuthModal').addEventListener('click', openAuth);
+        const showGateError = (msg) => {
+          const el = document.getElementById('gateErrorMsg');
+          if (!el) return;
+          if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+          el.textContent = msg; el.classList.remove('hidden');
+        };
+        document.getElementById('btnGateGoogleLogin')?.addEventListener('click', () => {
+          showGateError('');
+          document.getElementById('btnGoogleLogin')?.click();
+        });
+        document.getElementById('gateEmailForm')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!supabaseClient) return;
+          showGateError('');
+          const email = document.getElementById('gateEmail').value.trim();
+          const password = document.getElementById('gatePassword').value;
+          const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) { showGateError('E-mail ou senha incorretos (ou clique em Criar Conta).'); return; }
+          currentUser = data.user;
+          updateAuthUI();
+          await syncCloudData(true);
+        });
+        document.getElementById('btnGateSignUp')?.addEventListener('click', async () => {
+          if (!supabaseClient) return;
+          showGateError('');
+          const email = document.getElementById('gateEmail').value.trim();
+          const password = document.getElementById('gatePassword').value;
+          if (!email || password.length < 6) { showGateError('Informe e-mail válido e senha com mín. 6 caracteres.'); return; }
+          const { data, error } = await supabaseClient.auth.signUp({ email, password });
+          if (error) { showGateError(error.message); return; }
+          if (data?.user) {
+            currentUser = data.user;
+            updateAuthUI();
+            await syncCloudData(true);
+          }
+        });
         document.getElementById('btnCloseAuthModal').addEventListener('click', closeAuth);
 
         let nativeGoogleInited = false;
@@ -2022,6 +2116,8 @@
           if (!supabaseClient) return;
           await supabaseClient.auth.signOut();
           currentUser = null;
+          state.expenses = [];
+          renderAll();
           updateAuthUI();
           showToast('Sessão encerrada.', 'info');
           closeAuth();
