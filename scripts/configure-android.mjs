@@ -71,3 +71,18 @@ public class MainActivity extends BridgeActivity {
 `;
 fs.writeFileSync(mainActPath, mainActJava, 'utf8');
 console.log('Patched MainActivity.java with runtime Camera/Mic permission check');
+
+// 4. Deep Link intent-filter for Google OAuth (com.mcf.reembolsaai://auth-callback)
+let m2 = fs.readFileSync(manifestPath, 'utf8');
+if (!m2.includes('android:scheme="com.mcf.reembolsaai"')) {
+  const intentFilter = `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.mcf.reembolsaai" android:host="auth-callback" />
+            </intent-filter>
+        </activity>`;
+  m2 = m2.replace('        </activity>', intentFilter);
+  fs.writeFileSync(manifestPath, m2, 'utf8');
+  console.log('Patched AndroidManifest.xml with OAuth Deep Link com.mcf.reembolsaai://auth-callback');
+}
