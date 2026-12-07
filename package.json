@@ -1,6 +1,6 @@
 {
   "name": "reembolsa-ai",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -12,7 +12,8 @@
     "@capacitor/android": "^6.2.0",
     "@capacitor/app": "^6.0.2",
     "@capacitor/browser": "^6.0.3",
-    "@capacitor/core": "^6.2.0"
+    "@capacitor/core": "^6.2.0",
+    "@capgo/capacitor-social-login": "^6.1.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.0"
