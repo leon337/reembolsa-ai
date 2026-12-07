@@ -59,10 +59,14 @@
       <div class="flex items-center gap-2">
         <button id="btnAiStatus" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium border transition-colors bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100" title="Configurar IA e Relatório">
           <span id="aiStatusDot" class="w-2 h-2 rounded-full bg-indigo-500"></span>
-          <span id="aiStatusLabel">Gemini IA Ativo</span>
+          <span id="aiStatusLabel">Gemini 3.8 Live</span>
         </button>
         <button id="btnOpenSettings" type="button" class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors" title="Configurações">
           <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+        <button id="btnOpenLiveModal" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors" title="Abrir Gemini 3.8 Live (Voz + Câmera)">
+          <i data-lucide="radio" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Gemini Live</span>
         </button>
         <button id="btnOpenPdfModal" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
           <i data-lucide="file-down" class="w-4 h-4"></i>
@@ -129,6 +133,10 @@
                 <p class="text-xs text-slate-500 mt-0.5">A IA identifica local, produto, data, hora e valor automaticamente</p>
               </div>
               <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button id="btnLaunchLiveFromCard" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors shadow-sm">
+                  <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+                  <span>Gemini Live (Voz + Câmera)</span>
+                </button>
                 <button id="btnStartCamera" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors">
                   <i data-lucide="camera" class="w-3.5 h-3.5"></i>
                   <span>Tirar Foto</span>
@@ -385,7 +393,57 @@
     </div>
   </div>
 
-  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+    <!-- Modal: Gemini 3.8 Live (Voz + Câmera em Tempo Real) -->
+  <div id="liveModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 text-slate-100 rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-700 max-h-[92vh] flex flex-col">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+          <div class="min-w-0">
+            <h3 class="text-sm font-bold text-white truncate">Gemini 3.8 Live — Prestação de Contas ao Vivo</h3>
+            <p id="liveStatusText" class="text-[11px] text-slate-400 truncate">Pronto para iniciar sessão com token efêmero</p>
+          </div>
+        </div>
+        <button id="btnCloseLiveModal" type="button" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 overflow-y-auto custom-scroll">
+        <div class="space-y-2.5">
+          <div class="relative rounded-xl overflow-hidden border border-slate-700 bg-slate-950 aspect-[4/3] flex items-center justify-center">
+            <video id="liveVideo" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+            <div id="liveCamPlaceholder" class="text-center p-4 text-xs text-slate-400 space-y-1.5">
+              <i data-lucide="video" class="w-7 h-7 text-indigo-400 mx-auto"></i>
+              <p>Aponte a câmera para o comprovante e peça por voz ou texto para registrar.</p>
+            </div>
+            <span id="liveCamBadge" class="hidden absolute top-2 left-2 px-2 py-0.5 rounded-full bg-rose-600/90 text-white text-[10px] font-bold tracking-wide">AO VIVO</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnLiveConnect" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors">
+              <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+              <span id="btnLiveConnectLabel">Iniciar Gemini Live</span>
+            </button>
+            <button id="btnLiveMute" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">Mutar</button>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="liveMicBar" class="h-full bg-emerald-400 transition-all duration-75" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="flex flex-col h-72 sm:h-80 rounded-xl border border-slate-800 bg-slate-950/70 overflow-hidden">
+          <div id="liveTranscriptBox" class="flex-1 p-3 overflow-y-auto custom-scroll space-y-2 text-xs">
+            <div class="text-slate-400 leading-relaxed">
+              Clique em <strong class="text-indigo-400">Iniciar Gemini Live</strong>, aponte para o cupom fiscal e diga:<br/>
+              <em>"Lê esse comprovante e adiciona na minha prestação de contas."</em>
+            </div>
+          </div>
+          <form id="liveTextForm" class="p-2 border-t border-slate-800 flex gap-1.5">
+            <input id="liveTextInput" type="text" placeholder="Fale ou digite aqui..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Enviar</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
   <script>
     (function () {
       'use strict';
@@ -534,7 +592,7 @@
           label.textContent = 'Gemini IA (Chave Própria)';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-indigo-500';
-          label.textContent = 'Gemini IA Ativo';
+          label.textContent = 'Gemini 3.8 Live';
         }
       }
 
@@ -1095,12 +1153,298 @@
         } catch (e) {}
       }
 
+      // === GEMINI 3.8 LIVE (BidiGenerateContentConstrained + Ephemeral Token + Camera + Voice + Function Calling) ===
+      let liveWs = null, liveMicStream = null, liveCamStream = null, liveMicCtx = null, liveMicProc = null, livePlayCtx = null;
+      let liveFrameTimer = null, liveNextPlay = 0, liveActiveSources = [], liveMuted = false;
+      let liveAiBubble = null, liveUserBubble = null, liveLastFrameDataUrl = '';
+
+      const LIVE_TOOLS = [{
+        functionDeclarations: [{
+          name: 'registrar_comprovante',
+          description: 'Registra um comprovante/despesa extraído da câmera ou informado pelo usuário diretamente na timeline cronológica de prestação de contas e atualiza o total a reembolsar.',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              product: { type: 'STRING', description: 'Descrição curta do produto ou serviço principal.' },
+              location: { type: 'STRING', description: 'Nome do estabelecimento ou prestador.' },
+              date: { type: 'STRING', description: 'Data no formato YYYY-MM-DD.' },
+              time: { type: 'STRING', description: 'Horário no formato HH:MM (24h).' },
+              amount: { type: 'NUMBER', description: 'Valor total pago em reais (ex: 48.90).' },
+              category: { type: 'STRING', description: 'Uma de: Alimentação, Transporte, Hospedagem, Combustível, Material, Outros.' },
+              notes: { type: 'STRING', description: 'Observação opcional.' }
+            },
+            required: ['product', 'location', 'amount']
+          }
+        }]
+      }];
+
+      function appendLiveBubble(role, text, append = false) {
+        const box = document.getElementById('liveTranscriptBox');
+        if (append && role === 'ai' && liveAiBubble) { liveAiBubble.textContent += text; box.scrollTop = box.scrollHeight; return; }
+        if (append && role === 'user' && liveUserBubble) { liveUserBubble.textContent += text; box.scrollTop = box.scrollHeight; return; }
+        const row = document.createElement('div');
+        row.className = role === 'user' ? 'flex justify-end' : (role === 'tool' ? 'flex justify-center' : 'flex justify-start');
+        const b = document.createElement('div');
+        if (role === 'user') b.className = 'max-w-[85%] rounded-lg px-2.5 py-1.5 bg-indigo-500/25 border border-indigo-400/30 text-indigo-100';
+        else if (role === 'tool') b.className = 'text-[11px] rounded-full px-2.5 py-1 bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 font-semibold';
+        else b.className = 'max-w-[90%] rounded-lg px-2.5 py-1.5 bg-slate-800 border border-slate-700 text-slate-100';
+        b.textContent = text;
+        row.appendChild(b); box.appendChild(row); box.scrollTop = box.scrollHeight;
+        if (role === 'ai') { liveAiBubble = b; liveUserBubble = null; }
+        else if (role === 'user') { liveUserBubble = b; liveAiBubble = null; }
+        else { liveAiBubble = null; liveUserBubble = null; }
+      }
+
+      function liveDownsample16k(float32, inputRate) {
+        if (inputRate === 16000) return float32;
+        const ratio = inputRate / 16000, outLen = Math.round(float32.length / ratio), out = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const s = Math.floor(i * ratio), e = Math.min(Math.floor((i + 1) * ratio), float32.length);
+          let sum = 0; for (let j = s; j < e; j++) sum += float32[j];
+          out[i] = sum / Math.max(1, e - s);
+        }
+        return out;
+      }
+
+      function liveFloatToPcmB64(float32) {
+        const buf = new ArrayBuffer(float32.length * 2), view = new DataView(buf);
+        for (let i = 0; i < float32.length; i++) {
+          const s = Math.max(-1, Math.min(1, float32[i]));
+          view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        }
+        let bin = ''; const bytes = new Uint8Array(buf);
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      }
+
+      function liveStopAudio() {
+        for (const s of liveActiveSources) { try { s.stop(); } catch (_) {} }
+        liveActiveSources = [];
+        if (livePlayCtx) liveNextPlay = livePlayCtx.currentTime;
+      }
+
+      function liveEnqueuePcm24k(b64) {
+        if (!livePlayCtx) { livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 }); liveNextPlay = livePlayCtx.currentTime; }
+        if (livePlayCtx.state === 'suspended') livePlayCtx.resume();
+        const bin = atob(b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const view = new DataView(bytes.buffer), samples = bytes.length / 2;
+        const audioBuf = livePlayCtx.createBuffer(1, samples, 24000), ch = audioBuf.getChannelData(0);
+        for (let i = 0; i < samples; i++) ch[i] = view.getInt16(i * 2, true) / 32768;
+        const src = livePlayCtx.createBufferSource(); src.buffer = audioBuf; src.connect(livePlayCtx.destination);
+        const startAt = Math.max(livePlayCtx.currentTime + 0.02, liveNextPlay);
+        src.start(startAt); liveNextPlay = startAt + audioBuf.duration;
+        liveActiveSources.push(src);
+        src.onended = () => { liveActiveSources = liveActiveSources.filter(x => x !== src); };
+      }
+
+      function captureLiveVideoFrame() {
+        const video = document.getElementById('liveVideo');
+        if (!video || !video.videoWidth || !video.videoHeight) return '';
+        const maxW = 768, scale = Math.min(1, maxW / video.videoWidth);
+        const c = document.createElement('canvas');
+        c.width = Math.round(video.videoWidth * scale);
+        c.height = Math.round(video.videoHeight * scale);
+        c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.72);
+      }
+
+      async function startLiveSession() {
+        const statusEl = document.getElementById('liveStatusText');
+        const btnLabel = document.getElementById('btnLiveConnectLabel');
+        const dotEl = document.getElementById('liveDot');
+        statusEl.textContent = 'Gerando token efêmero Gemini 3.8 Live...';
+        btnLabel.textContent = 'Conectando...';
+
+        try {
+          const tr = await fetch(GEMINI_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'live-token' })
+          });
+          const cfg = await tr.json();
+          if (!tr.ok || !cfg.ok) throw new Error(cfg.error || 'Falha ao obter token efêmero');
+
+          livePlayCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+          liveNextPlay = livePlayCtx.currentTime;
+
+          liveWs = new WebSocket(cfg.wsBase + '?access_token=' + encodeURIComponent(cfg.token));
+          liveWs.onopen = () => {
+            liveWs.send(JSON.stringify({
+              setup: {
+                model: cfg.model,
+                generationConfig: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
+                },
+                tools: LIVE_TOOLS,
+                outputAudioTranscription: {},
+                inputAudioTranscription: {},
+                systemInstruction: {
+                  parts: [{
+                    text: 'Você é o assistente ReembolsaAI em tempo real (português do Brasil). Você vê a câmera do usuário e ouve sua voz. Quando o usuário mostrar um comprovante/cupom fiscal ou pedir para lançar uma despesa, identifique produto, local/estabelecimento, data (YYYY-MM-DD), horário (HH:MM), valor total em reais e categoria, e chame imediatamente a ferramenta registrar_comprovante. Depois confirme brevemente por voz o lançamento e o valor.'
+                  }]
+                }
+              }
+            }));
+          };
+
+          liveWs.onmessage = async (ev) => {
+            const raw = typeof ev.data === 'string' ? ev.data : await ev.data.text();
+            const msg = JSON.parse(raw);
+
+            if (msg.setupComplete) {
+              dotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0';
+              btnLabel.textContent = 'Encerrar Gemini Live';
+              statusEl.textContent = 'Conectado (models/gemini-3.8-live) — fale ou aponte a câmera!';
+              await startLiveMediaStreams();
+              return;
+            }
+
+            if (msg.toolCall?.functionCalls) {
+              const responses = [];
+              for (const fc of msg.toolCall.functionCalls) {
+                if (fc.name === 'registrar_comprovante') {
+                  const a = fc.args || {};
+                  const snap = captureLiveVideoFrame() || liveLastFrameDataUrl || '';
+                  const newExp = {
+                    id: 'exp-live-' + Date.now(),
+                    product: String(a.product || 'Despesa registrada via Gemini Live'),
+                    location: String(a.location || 'Estabelecimento'),
+                    date: /^\d{4}-\d{2}-\d{2}$/.test(a.date || '') ? a.date : todayISO(),
+                    time: /^\d{2}:\d{2}$/.test(a.time || '') ? a.time : nowTimeHHMM(),
+                    amount: Number(Number(a.amount || 0).toFixed(2)),
+                    category: CATEGORY_COLORS[a.category] ? a.category : inferCategory((a.location || '') + ' ' + (a.product || '')),
+                    notes: String(a.notes || 'Registrado via Gemini 3.8 Live'),
+                    image: snap
+                  };
+                  state.expenses.push(newExp);
+                  saveExpenses();
+                  renderAll();
+                  const newTotal = state.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+                  appendLiveBubble('tool', '✓ Lançado: ' + newExp.product + ' • ' + formatBRL(newExp.amount) + ' (Total: ' + formatBRL(newTotal) + ')');
+                  showToast('Gemini Live registrou: ' + newExp.product + ' (' + formatBRL(newExp.amount) + ')', 'success');
+                  responses.push({ id: fc.id, name: fc.name, response: { result: { ok: true, id: newExp.id, totalReembolso: newTotal } } });
+                }
+              }
+              if (liveWs && liveWs.readyState === WebSocket.OPEN && responses.length) {
+                liveWs.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+              }
+              return;
+            }
+
+            const sc = msg.serverContent;
+            if (!sc) return;
+            if (sc.interrupted) { liveStopAudio(); liveAiBubble = null; }
+            if (sc.inputTranscription?.text) appendLiveBubble('user', sc.inputTranscription.text, true);
+            if (sc.outputTranscription?.text) appendLiveBubble('ai', sc.outputTranscription.text, true);
+            for (const p of (sc.modelTurn?.parts || [])) {
+              if (p.inlineData?.data && (p.inlineData.mimeType || '').startsWith('audio/pcm')) liveEnqueuePcm24k(p.inlineData.data);
+            }
+            if (sc.turnComplete) { liveAiBubble = null; liveUserBubble = null; }
+          };
+
+          liveWs.onerror = () => { statusEl.textContent = 'Erro na conexão WebSocket Gemini Live.'; };
+          liveWs.onclose = () => stopLiveSession();
+        } catch (err) {
+          statusEl.textContent = 'Erro: ' + err.message;
+          btnLabel.textContent = 'Iniciar Gemini Live';
+          dotEl.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
+        }
+      }
+
+      async function startLiveMediaStreams() {
+        try {
+          liveMicStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+          liveMicCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const src = liveMicCtx.createMediaStreamSource(liveMicStream);
+          liveMicProc = liveMicCtx.createScriptProcessor(4096, 1, 1);
+          liveMicProc.onaudioprocess = (ev) => {
+            if (!liveWs || liveWs.readyState !== WebSocket.OPEN || liveMuted) { document.getElementById('liveMicBar').style.width = '0%'; return; }
+            const input = ev.inputBuffer.getChannelData(0);
+            let peak = 0; for (let i = 0; i < input.length; i++) peak = Math.max(peak, Math.abs(input[i]));
+            document.getElementById('liveMicBar').style.width = Math.min(100, Math.round(peak * 220)) + '%';
+            liveWs.send(JSON.stringify({ realtimeInput: { audio: { data: liveFloatToPcmB64(liveDownsample16k(input, liveMicCtx.sampleRate)), mimeType: 'audio/pcm;rate=16000' } } }));
+          };
+          src.connect(liveMicProc);
+          liveMicProc.connect(liveMicCtx.destination);
+        } catch (_) {}
+
+        try {
+          liveCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+          const video = document.getElementById('liveVideo');
+          video.srcObject = liveCamStream;
+          video.classList.remove('hidden');
+          document.getElementById('liveCamPlaceholder').classList.add('hidden');
+          document.getElementById('liveCamBadge').classList.remove('hidden');
+          if (liveFrameTimer) clearInterval(liveFrameTimer);
+          liveFrameTimer = setInterval(() => {
+            if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return;
+            const frame = captureLiveVideoFrame();
+            if (frame) {
+              liveLastFrameDataUrl = frame;
+              const b64 = frame.split(',')[1];
+              liveWs.send(JSON.stringify({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } }));
+            }
+          }, 1200);
+        } catch (_) {}
+      }
+
+      function stopLiveSession() {
+        liveStopAudio();
+        if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
+        if (liveWs) { const ws = liveWs; liveWs = null; try { ws.close(); } catch (_) {} }
+        if (liveMicProc) { try { liveMicProc.disconnect(); } catch (_) {} liveMicProc = null; }
+        if (liveMicCtx) { try { liveMicCtx.close(); } catch (_) {} liveMicCtx = null; }
+        if (liveMicStream) { liveMicStream.getTracks().forEach(t => t.stop()); liveMicStream = null; }
+        if (liveCamStream) { liveCamStream.getTracks().forEach(t => t.stop()); liveCamStream = null; }
+        const video = document.getElementById('liveVideo');
+        if (video) { video.srcObject = null; video.classList.add('hidden'); }
+        document.getElementById('liveCamPlaceholder')?.classList.remove('hidden');
+        document.getElementById('liveCamBadge')?.classList.add('hidden');
+        document.getElementById('liveMicBar').style.width = '0%';
+        document.getElementById('liveDot').className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+        document.getElementById('liveStatusText').textContent = 'Sessão encerrada.';
+        document.getElementById('btnLiveConnectLabel').textContent = 'Iniciar Gemini Live';
+      }
+
+      function bindLiveEvents() {
+        const openLive = () => {
+          document.getElementById('liveModal').classList.remove('hidden');
+          if (window.lucide) window.lucide.createIcons();
+        };
+        document.getElementById('btnOpenLiveModal').addEventListener('click', openLive);
+        document.getElementById('btnLaunchLiveFromCard').addEventListener('click', openLive);
+        document.getElementById('btnCloseLiveModal').addEventListener('click', () => {
+          stopLiveSession();
+          document.getElementById('liveModal').classList.add('hidden');
+        });
+        document.getElementById('btnLiveConnect').addEventListener('click', () => {
+          if (liveWs && liveWs.readyState === WebSocket.OPEN) stopLiveSession();
+          else startLiveSession();
+        });
+        document.getElementById('btnLiveMute').addEventListener('click', () => {
+          liveMuted = !liveMuted;
+          document.getElementById('btnLiveMute').textContent = liveMuted ? 'Ativar' : 'Mutar';
+        });
+        document.getElementById('liveTextForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const inp = document.getElementById('liveTextInput');
+          const txt = inp.value.trim();
+          if (!txt || !liveWs || liveWs.readyState !== WebSocket.OPEN) return;
+          appendLiveBubble('user', txt, false);
+          liveWs.send(JSON.stringify({ realtimeInput: { text: txt } }));
+          inp.value = '';
+        });
+      }
+
       function init() {
         loadState();
         updateAiStatusBadge();
         document.getElementById('inputDate').value = todayISO();
         document.getElementById('inputTime').value = nowTimeHHMM();
         bindEvents();
+        bindLiveEvents();
         renderAll();
         checkServerHealth();
       }
