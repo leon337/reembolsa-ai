@@ -1,5 +1,9 @@
 # Changelog — ReembolsaAI
 
+## [2.4.0] - 2026-12-07
+- **Tela de Login obrigatória (Auth Gate)** ao abrir o app (Web e Android): exige autenticação Google ou E-mail/Senha antes de acessar os comprovantes.
+- **Conta limpa ao sair:** limpa os lançamentos da tela ao encerrar sessão e não cria dados fictícios em contas novas.
+
 ## [2.3.0] - 2026-12-07
 - **Google Sign-In Nativo no Android** (`@capgo/capacitor-social-login` + Credential Manager + `signInWithIdToken` no Supabase): exibe o seletor nativo de contas Google do próprio Android sem abrir página no navegador.
 - **Assinatura fixa de Release (PKCS12 Keystore)** no GitHub Actions: todas as próximas versões (`v2.3.1+`) atualizam por cima sem precisar desinstalar o app.
