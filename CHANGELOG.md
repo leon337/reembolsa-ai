@@ -1,5 +1,10 @@
 # Changelog — ReembolsaAI
 
+## [2.2.0] - 2026-12-07
+- **Autenticação Multiusuário (Google OAuth + E-mail/Senha)** via Supabase Auth com isolamento total por usuário (Row Level Security).
+- **Sincronização automática na nuvem** (`reembolsa_expenses` e `reembolsa_settings` no Supabase Postgres em `sa-east-1`) mantendo Web e App Android sempre sincronizados, com migração automática dos comprovantes locais ao fazer login.
+- **Deep Link nativo Android** (`com.mcf.reembolsaai://auth-callback`) configurado para retorno automático do login Google no APK.
+
 ## [2.1.0] - 2026-12-07
 - Empacotamento nativo **Android (Capacitor 6)** com permissões nativas de Câmera e Microfone (`com.mcf.reembolsaai`).
 - Pipeline automatizado de **GitHub Actions** para compilar e publicar o APK versionado no GitHub Releases a cada tag `v*`.
