@@ -8,6 +8,7 @@
   <title>ReembolsaAI — Prestação de Contas com IA</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <style>
@@ -52,7 +53,7 @@
           <i data-lucide="receipt-text" class="w-5 h-5"></i>
         </div>
         <div class="min-w-0">
-          <div class="flex items-center gap-1.5"><h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">ReembolsaAI</h1><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">v2.1.0</span></div>
+          <div class="flex items-center gap-1.5"><h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">ReembolsaAI</h1><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">v2.2.0</span></div>
           <p class="text-[11px] text-slate-500 hidden sm:block leading-none">Prestação de Contas com IA</p>
         </div>
       </div>
@@ -60,6 +61,10 @@
         <button id="btnAiStatus" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium border transition-colors bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100" title="Configurar IA e Relatório">
           <span id="aiStatusDot" class="w-2 h-2 rounded-full bg-indigo-500"></span>
           <span id="aiStatusLabel">Gemini 3.8 Live</span>
+        </button>
+        <button id="btnOpenAuthModal" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors" title="Conta e Sincronização na Nuvem">
+          <i id="authHeaderIcon" data-lucide="user-circle" class="w-4 h-4 text-slate-500"></i>
+          <span id="authHeaderLabel" class="hidden sm:inline">Entrar</span>
         </button>
         <button id="btnOpenSettings" type="button" class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors" title="Configurações">
           <i data-lucide="settings" class="w-4 h-4"></i>
@@ -462,6 +467,73 @@
     </div>
   </div>
 
+  <!-- Modal: Conta Google & Sincronização na Nuvem -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="cloud" class="w-4 h-4 text-emerald-600"></i>
+          <span>Conta e Sincronização na Nuvem</span>
+        </h3>
+        <button id="btnCloseAuthModal" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <!-- Logged Out View -->
+      <div id="authLoggedOutView" class="p-5 space-y-4">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Entre na sua conta para sincronizar automaticamente seus comprovantes, fotos e histórico entre o <strong>App Android</strong> e o <strong>Navegador</strong>, com isolamento total por usuário.
+        </p>
+
+        <button id="btnGoogleLogin" type="button" class="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold shadow-sm transition-colors">
+          <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>
+          <span>Continuar com Google</span>
+        </button>
+
+        <div class="relative flex items-center py-1">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="shrink mx-3 text-[11px] font-medium text-slate-400 uppercase">ou com e-mail e senha</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+
+        <form id="emailAuthForm" class="space-y-3">
+          <div>
+            <label for="authEmail" class="block text-xs font-semibold text-slate-700 mb-1">E-mail</label>
+            <input id="authEmail" type="email" required placeholder="voce@empresa.com" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          </div>
+          <div>
+            <label for="authPassword" class="block text-xs font-semibold text-slate-700 mb-1">Senha (mín. 6 caracteres)</label>
+            <input id="authPassword" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button id="btnEmailSignIn" type="submit" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">Entrar</button>
+            <button id="btnEmailSignUp" type="button" class="px-3.5 py-2 rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold">Criar Conta</button>
+          </div>
+        </form>
+        <p id="authErrorMsg" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+      </div>
+
+      <!-- Logged In View -->
+      <div id="authLoggedInView" class="hidden p-5 space-y-4">
+        <div class="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+          <div class="w-10 h-10 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-sm shrink-0" id="authAvatarInitial">U</div>
+          <div class="min-w-0 flex-1">
+            <div id="authUserName" class="text-sm font-bold text-slate-900 truncate">Usuário</div>
+            <div id="authUserEmail" class="text-xs text-emerald-800 truncate"></div>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">Nuvem Ativa</span>
+        </div>
+        <p id="cloudSyncStatus" class="text-xs text-slate-600">Seus comprovantes são sincronizados automaticamente nesta conta.</p>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="btnSyncNow" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Sincronizar Agora</span>
+          </button>
+          <button id="btnLogout" type="button" class="px-3.5 py-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold">Sair</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
 <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
   <script>
     (function () {
@@ -659,8 +731,12 @@
       }
       function saveExpenses() {
         idbSet(STORAGE_KEY, state.expenses);
+        if (currentUser && state.expenses.length > 0) {
+          const latest = state.expenses[state.expenses.length - 1];
+          if (latest && !String(latest.id).startsWith('exp-sample-')) pushExpenseToCloud(latest);
+        }
       }
-      function saveSettings() { safeSetItem(SETTINGS_KEY, JSON.stringify(state.settings)); updateAiStatusBadge(); }
+      function saveSettings() { safeSetItem(SETTINGS_KEY, JSON.stringify(state.settings)); updateAiStatusBadge(); pushSettingsToCloud(); }
 
       function updateAiStatusBadge() {
         const dot = document.getElementById('aiStatusDot');
@@ -1293,6 +1369,7 @@
           } else if (action === 'delete') {
             openConfirm('Excluir comprovante', `Remover "${exp.product}" (${formatBRL(exp.amount)})?`, () => {
               state.expenses = state.expenses.filter(i => i.id !== id);
+              deleteExpenseFromCloud(id);
               if (document.getElementById('editingId').value === id) resetForm();
               saveExpenses(); renderAll(); showToast('Comprovante removido.', 'info');
             });
@@ -1672,6 +1749,287 @@
         });
       }
 
+      // === SUPABASE AUTH (GOOGLE OAUTH + EMAIL) & MULTI-USER CLOUD SYNC ===
+      const SUPABASE_URL = 'https://ypocndnfbujvxwglrnzc.supabase.co';
+      const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlwb2NuZG5mYnVqdnh3Z2xybnpjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTExNDQ1NzksImV4cCI6MjEwNjcyMDU3OX0.DAxJi8sI7WZX4zZwqx-5eQvkVBSHyyUODdY5k_3KJV4';
+      const supabaseClient = (window.supabase && window.supabase.createClient)
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+          })
+        : null;
+
+      let currentUser = null;
+      let cloudSyncing = false;
+
+      function isNativeCapacitor() {
+        return Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+      }
+
+      function updateAuthUI() {
+        const icon = document.getElementById('authHeaderIcon');
+        const label = document.getElementById('authHeaderLabel');
+        const outView = document.getElementById('authLoggedOutView');
+        const inView = document.getElementById('authLoggedInView');
+        if (currentUser) {
+          const email = currentUser.email || '';
+          const name = currentUser.user_metadata?.full_name || currentUser.user_metadata?.name || email.split('@')[0] || 'Conta';
+          if (label) label.textContent = name.split(' ')[0];
+          if (icon) { icon.setAttribute('data-lucide', 'cloud-check'); icon.className = 'w-4 h-4 text-emerald-600'; }
+          document.getElementById('authAvatarInitial').textContent = (name[0] || 'U').toUpperCase();
+          document.getElementById('authUserName').textContent = name;
+          document.getElementById('authUserEmail').textContent = email;
+          outView?.classList.add('hidden');
+          inView?.classList.remove('hidden');
+        } else {
+          if (label) label.textContent = 'Entrar';
+          if (icon) { icon.setAttribute('data-lucide', 'user-circle'); icon.className = 'w-4 h-4 text-slate-500'; }
+          outView?.classList.remove('hidden');
+          inView?.classList.add('hidden');
+        }
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function mapRowToExpense(r) {
+        return {
+          id: r.id,
+          product: r.product,
+          location: r.location,
+          cnpj: r.cnpj || '',
+          paymentMethod: r.payment_method || 'Reembolsável',
+          isFiscalDocument: r.is_fiscal_document !== false,
+          documentType: r.document_type || 'OTHER',
+          date: r.date,
+          time: r.time || '00:00',
+          amount: Number(r.amount) || 0,
+          category: r.category || 'Outros',
+          notes: r.notes || '',
+          image: r.image_data || ''
+        };
+      }
+
+      function mapExpenseToRow(e) {
+        return {
+          id: e.id,
+          user_id: currentUser.id,
+          product: e.product || '',
+          location: e.location || '',
+          cnpj: e.cnpj || '',
+          payment_method: e.paymentMethod || 'Reembolsável',
+          is_fiscal_document: e.isFiscalDocument !== false,
+          document_type: e.documentType || 'OTHER',
+          date: e.date || todayISO(),
+          time: e.time || '00:00',
+          amount: Number(e.amount) || 0,
+          category: e.category || 'Outros',
+          notes: e.notes || '',
+          image_data: e.image || '',
+          updated_at: new Date().toISOString()
+        };
+      }
+
+      async function pushExpenseToCloud(exp) {
+        if (!supabaseClient || !currentUser) return;
+        try {
+          await supabaseClient.from('reembolsa_expenses').upsert(mapExpenseToRow(exp), { onConflict: 'user_id,id' });
+        } catch (e) {}
+      }
+
+      async function deleteExpenseFromCloud(id) {
+        if (!supabaseClient || !currentUser) return;
+        try {
+          await supabaseClient.from('reembolsa_expenses').delete().eq('user_id', currentUser.id).eq('id', id);
+        } catch (e) {}
+      }
+
+      async function pushSettingsToCloud() {
+        if (!supabaseClient || !currentUser) return;
+        try {
+          await supabaseClient.from('reembolsa_settings').upsert({
+            user_id: currentUser.id,
+            employee: state.settings.employee || '',
+            department: state.settings.department || '',
+            company: state.settings.company || '',
+            cost_center: state.settings.costCenter || '',
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'user_id' });
+        } catch (e) {}
+      }
+
+      async function syncCloudData(showNotice = false) {
+        if (!supabaseClient || !currentUser || cloudSyncing) return;
+        cloudSyncing = true;
+        const statusEl = document.getElementById('cloudSyncStatus');
+        if (statusEl) statusEl.textContent = 'Sincronizando com a nuvem...';
+        try {
+          const { data: remoteRows, error } = await supabaseClient
+            .from('reembolsa_expenses')
+            .select('*')
+            .eq('user_id', currentUser.id);
+          if (error) throw error;
+
+          const remoteMap = new Map((remoteRows || []).map(r => [r.id, mapRowToExpense(r)]));
+          // Upload any real local expenses (ignoring default sample items) missing from cloud
+          const localReal = state.expenses.filter(e => !String(e.id || '').startsWith('exp-sample-'));
+          const toUpload = localReal.filter(e => !remoteMap.has(e.id));
+          if (toUpload.length > 0) {
+            const payload = toUpload.map(mapExpenseToRow);
+            await supabaseClient.from('reembolsa_expenses').upsert(payload, { onConflict: 'user_id,id' });
+            toUpload.forEach(e => remoteMap.set(e.id, e));
+          }
+
+          if (remoteMap.size > 0) {
+            state.expenses = Array.from(remoteMap.values());
+            idbSet(STORAGE_KEY, state.expenses);
+          } else if (state.expenses.every(e => String(e.id || '').startsWith('exp-sample-'))) {
+            // New account with no cloud items yet: keep clean or samples until user adds real receipt
+          }
+
+          // Sync profile settings
+          const { data: setRow } = await supabaseClient
+            .from('reembolsa_settings')
+            .select('*')
+            .eq('user_id', currentUser.id)
+            .maybeSingle();
+          if (setRow) {
+            state.settings.employee = setRow.employee || state.settings.employee;
+            state.settings.department = setRow.department || state.settings.department;
+            state.settings.company = setRow.company || state.settings.company;
+            state.settings.costCenter = setRow.cost_center || state.settings.costCenter;
+            safeSetItem(SETTINGS_KEY, JSON.stringify(state.settings));
+          } else if (state.settings.employee || state.settings.company) {
+            await pushSettingsToCloud();
+          }
+
+          renderAll();
+          const nowStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          if (statusEl) statusEl.textContent = `Sincronizado às ${nowStr} (${state.expenses.length} itens na nuvem).`;
+          if (showNotice) showToast(`Conta sincronizada (${state.expenses.length} comprovantes)!`, 'success');
+        } catch (err) {
+          if (statusEl) statusEl.textContent = 'Erro ao sincronizar: ' + (err.message || err);
+        } finally {
+          cloudSyncing = false;
+        }
+      }
+
+      function showAuthError(msg) {
+        const el = document.getElementById('authErrorMsg');
+        if (!el) return;
+        if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      }
+
+      function bindAuthEvents() {
+        const openAuth = () => {
+          showAuthError('');
+          updateAuthUI();
+          document.getElementById('authModal').classList.remove('hidden');
+        };
+        const closeAuth = () => document.getElementById('authModal').classList.add('hidden');
+        document.getElementById('btnOpenAuthModal').addEventListener('click', openAuth);
+        document.getElementById('btnCloseAuthModal').addEventListener('click', closeAuth);
+
+        document.getElementById('btnGoogleLogin').addEventListener('click', async () => {
+          if (!supabaseClient) return;
+          showAuthError('');
+          const redirectTo = isNativeCapacitor()
+            ? 'com.mcf.reembolsaai://auth-callback'
+            : window.location.origin + window.location.pathname;
+          const { data, error } = await supabaseClient.auth.signInWithOAuth({
+            provider: 'google',
+            options: { redirectTo, skipBrowserRedirect: isNativeCapacitor() }
+          });
+          if (error) {
+            showAuthError(error.message.includes('provider is not enabled')
+              ? 'Login Google ainda não foi ativado no painel do Supabase (Authentication > Providers > Google). Você já pode entrar com E-mail e Senha abaixo!'
+              : error.message);
+            return;
+          }
+          if (isNativeCapacitor() && data?.url) {
+            if (window.Capacitor?.Plugins?.Browser?.open) {
+              await window.Capacitor.Plugins.Browser.open({ url: data.url });
+            } else {
+              window.location.href = data.url;
+            }
+          }
+        });
+
+        document.getElementById('emailAuthForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!supabaseClient) return;
+          showAuthError('');
+          const email = document.getElementById('authEmail').value.trim();
+          const password = document.getElementById('authPassword').value;
+          const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) { showAuthError('E-mail ou senha incorretos (ou clique em Criar Conta se for seu primeiro acesso).'); return; }
+          currentUser = data.user;
+          updateAuthUI();
+          await syncCloudData(true);
+          closeAuth();
+        });
+
+        document.getElementById('btnEmailSignUp').addEventListener('click', async () => {
+          if (!supabaseClient) return;
+          showAuthError('');
+          const email = document.getElementById('authEmail').value.trim();
+          const password = document.getElementById('authPassword').value;
+          if (!email || password.length < 6) { showAuthError('Informe um e-mail válido e senha com no mínimo 6 caracteres.'); return; }
+          const { data, error } = await supabaseClient.auth.signUp({ email, password });
+          if (error) { showAuthError(error.message); return; }
+          if (data?.user) {
+            currentUser = data.user;
+            updateAuthUI();
+            await syncCloudData(true);
+            closeAuth();
+          }
+        });
+
+        document.getElementById('btnSyncNow').addEventListener('click', () => syncCloudData(true));
+        document.getElementById('btnLogout').addEventListener('click', async () => {
+          if (!supabaseClient) return;
+          await supabaseClient.auth.signOut();
+          currentUser = null;
+          updateAuthUI();
+          showToast('Sessão encerrada.', 'info');
+          closeAuth();
+        });
+
+        // Native Android Deep Link handler for Google OAuth callback
+        if (window.Capacitor?.Plugins?.App?.addListener) {
+          window.Capacitor.Plugins.App.addListener('appUrlOpen', async ({ url }) => {
+            if (!url || !url.includes('auth-callback')) return;
+            try {
+              const hash = url.split('#')[1] || '';
+              const params = new URLSearchParams(hash);
+              const access_token = params.get('access_token');
+              const refresh_token = params.get('refresh_token');
+              if (access_token && refresh_token && supabaseClient) {
+                await supabaseClient.auth.setSession({ access_token, refresh_token });
+              }
+              if (window.Capacitor?.Plugins?.Browser?.close) {
+                await window.Capacitor.Plugins.Browser.close();
+              }
+            } catch (e) {}
+          });
+        }
+      }
+
+      async function initAuth() {
+        if (!supabaseClient) return;
+        const { data } = await supabaseClient.auth.getSession();
+        currentUser = data?.session?.user || null;
+        updateAuthUI();
+        if (currentUser) await syncCloudData(false);
+        supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+          const prevId = currentUser?.id;
+          currentUser = session?.user || null;
+          updateAuthUI();
+          if (currentUser && currentUser.id !== prevId) {
+            await syncCloudData(true);
+          }
+        });
+      }
+
       async function init() {
         await loadState();
         updateAiStatusBadge();
@@ -1679,8 +2037,10 @@
         document.getElementById('inputTime').value = nowTimeHHMM();
         bindEvents();
         bindLiveEvents();
+        bindAuthEvents();
         renderAll();
         checkServerHealth();
+        initAuth();
       }
       window.addEventListener('DOMContentLoaded', init);
     })();
