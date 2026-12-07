@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidade — ReembolsaAI</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen py-10 px-4">
+  <main class="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5">
+    <div class="border-b border-slate-100 pb-4">
+      <h1 class="text-2xl font-bold text-slate-900">Política de Privacidade — ReembolsaAI</h1>
+      <p class="text-xs text-slate-500 mt-1">Última atualização: 07 de dezembro de 2026</p>
+    </div>
+
+    <section class="space-y-2 text-sm leading-relaxed">
+      <h2 class="font-bold text-slate-900">1. Dados coletados</h2>
+      <p>O <strong>ReembolsaAI</strong> coleta apenas as informações necessárias para autenticação da sua conta (nome e endereço de e-mail fornecidos pelo Login com Google ou cadastro por e-mail) e os comprovantes, valores, datas e observações que você decide registrar para prestação de contas.</p>
+    </section>
+
+    <section class="space-y-2 text-sm leading-relaxed">
+      <h2 class="font-bold text-slate-900">2. Como os dados são utilizados</h2>
+      <p>As imagens de comprovantes enviadas por câmera ou upload são processadas pela API do Google Gemini exclusivamente para extração automática de dados (estabelecimento, CNPJ, produto, data, horário e valor). Os registros salvos ficam isolados na sua conta via Supabase Postgres com Row Level Security (RLS) e armazenados localmente no seu dispositivo (IndexedDB) para sincronização entre Web e Android.</p>
+    </section>
+
+    <section class="space-y-2 text-sm leading-relaxed">
+      <h2 class="font-bold text-slate-900">3. Compartilhamento e segurança</h2>
+      <p>Não vendemos nem compartilhamos seus dados com terceiros para fins comerciais. Cada usuário tem acesso exclusivo aos próprios lançamentos, protegidos por autenticação e políticas de isolamento por conta.</p>
+    </section>
+
+    <section class="space-y-2 text-sm leading-relaxed">
+      <h2 class="font-bold text-slate-900">4. Exclusão de dados</h2>
+      <p>Você pode excluir comprovantes individualmente ou limpar todo o seu histórico a qualquer momento diretamente no aplicativo, bem como exportar seus dados em JSON, CSV ou PDF.</p>
+    </section>
+
+    <div class="pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+      <span>ReembolsaAI</span>
+      <a href="./" class="text-emerald-700 font-semibold hover:underline">Voltar ao aplicativo</a>
+    </div>
+  </main>
+</body>
+</html>
