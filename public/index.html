@@ -440,7 +440,7 @@
               <i data-lucide="radio" class="w-3.5 h-3.5"></i>
               <span id="btnLiveConnectLabel">Iniciar Gemini Live</span>
             </button>
-            <button id="btnLiveMute" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">Mutar</button>
+            <button id="btnLiveMute" type="button" disabled class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed">Mutar</button>
           </div>
           <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
             <div id="liveMicBar" class="h-full bg-emerald-400 transition-all duration-75" style="width:0%"></div>
@@ -454,8 +454,8 @@
             </div>
           </div>
           <form id="liveTextForm" class="p-2 border-t border-slate-800 flex gap-1.5">
-            <input id="liveTextInput" type="text" placeholder="Fale ou digite aqui..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500" />
-            <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Enviar</button>
+            <input id="liveTextInput" type="text" disabled placeholder="Inicie a sessão para falar ou digitar..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed" />
+            <button id="btnLiveSend" type="submit" disabled class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">Enviar</button>
           </form>
         </div>
       </div>
@@ -1006,17 +1006,32 @@
       }
       function closeConfirm() { document.getElementById('confirmModal').classList.add('hidden'); state.pendingConfirmAction = null; }
 
+      function updatePdfSummaryPreview() {
+        const sorted = [...state.expenses].sort((a, b) => `${a.date || ''}T${a.time || ''}`.localeCompare(`${b.date || ''}T${b.time || ''}`));
+        if (sorted.length === 0) return;
+        const total = sorted.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const corpTotal = sorted.filter(e => e.paymentMethod === 'Cartão Corporativo').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const advance = Math.max(0, parseFloat(document.getElementById('pdfAdvance')?.value || '0') || 0);
+        const netBalance = (total - corpTotal) - advance;
+        const withPhotos = sorted.filter(e => Boolean(e.image)).length;
+        const first = formatDateBR(sorted[0].date), last = formatDateBR(sorted[sorted.length - 1].date);
+        const netLabel = netBalance >= 0 ? 'Saldo Líquido a Reembolsar' : 'Saldo a Devolver à Empresa';
+        const netColor = netBalance >= 0 ? 'text-emerald-700' : 'text-rose-700';
+        document.getElementById('pdfSummaryPreview').innerHTML = `
+          <div class="flex items-center justify-between text-xs text-slate-700"><span>Total Geral de Despesas</span><span class="font-semibold">${formatBRL(total)}</span></div>
+          ${corpTotal > 0 ? `<div class="flex items-center justify-between text-xs text-slate-600"><span>(-) Cartão Corporativo</span><span class="font-semibold">-${formatBRL(corpTotal)}</span></div>` : ''}
+          ${advance > 0 ? `<div class="flex items-center justify-between text-xs text-slate-600"><span>(-) Adiantamento Recebido</span><span class="font-semibold">-${formatBRL(advance)}</span></div>` : ''}
+          <div class="border-t border-emerald-200 pt-1.5 mt-1 flex items-center justify-between text-xs text-emerald-950"><span class="font-bold">${netLabel}</span><span class="text-base font-extrabold ${netColor}">${formatBRL(Math.abs(netBalance))}</span></div>
+          <div class="flex items-center justify-between text-[11px] text-emerald-800 pt-0.5"><span>${sorted.length} itens (${withPhotos} com foto)</span><span>${first === last ? first : `${first} a ${last}`}</span></div>`;
+      }
+
       function openPdfModal() {
         if (state.expenses.length === 0) { showToast('Adicione pelo menos um comprovante antes de gerar o PDF.', 'error'); return; }
         document.getElementById('pdfEmployee').value = state.settings.employee || '';
         document.getElementById('pdfCompany').value = state.settings.company || '';
         document.getElementById('pdfDepartment').value = state.settings.department || '';
         document.getElementById('pdfCostCenter').value = state.settings.costCenter || '';
-        const sorted = [...state.expenses].sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
-        const total = sorted.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-        const withPhotos = sorted.filter(e => Boolean(e.image)).length;
-        const first = formatDateBR(sorted[0].date), last = formatDateBR(sorted[sorted.length - 1].date);
-        document.getElementById('pdfSummaryPreview').innerHTML = `<div class="flex items-center justify-between text-xs text-emerald-900"><span class="font-semibold">Total a Reembolsar</span><span class="text-base font-extrabold text-emerald-700">${formatBRL(total)}</span></div><div class="flex items-center justify-between text-xs text-emerald-800"><span>Comprovantes em ordem cronológica</span><span class="font-semibold">${sorted.length} itens (${withPhotos} com foto)</span></div><div class="flex items-center justify-between text-xs text-emerald-800"><span>Período coberto</span><span class="font-semibold">${first === last ? first : `${first} a ${last}`}</span></div>`;
+        updatePdfSummaryPreview();
         document.getElementById('pdfModal').classList.remove('hidden');
       }
 
@@ -1347,6 +1362,7 @@
         document.getElementById('btnCancelPdf').addEventListener('click', () => document.getElementById('pdfModal').classList.add('hidden'));
         document.getElementById('btnDownloadPdf').addEventListener('click', generatePDFReport);
         document.getElementById('btnExportCsv').addEventListener('click', exportCSVReport);
+        document.getElementById('pdfAdvance')?.addEventListener('input', updatePdfSummaryPreview);
       }
 
       async function checkServerHealth() {
@@ -1503,6 +1519,9 @@
               dotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0';
               btnLabel.textContent = 'Encerrar Gemini Live';
               statusEl.textContent = 'Conectado (models/gemini-3.8-live) — fale ou aponte a câmera!';
+              document.getElementById('btnLiveMute').disabled = false;
+              const ti = document.getElementById('liveTextInput'); ti.disabled = false; ti.placeholder = 'Fale ou digite aqui...';
+              document.getElementById('btnLiveSend').disabled = false;
               await startLiveMediaStreams();
               return;
             }
@@ -1618,6 +1637,9 @@
         document.getElementById('liveDot').className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
         document.getElementById('liveStatusText').textContent = 'Sessão encerrada.';
         document.getElementById('btnLiveConnectLabel').textContent = 'Iniciar Gemini Live';
+        const bm = document.getElementById('btnLiveMute'); if (bm) bm.disabled = true;
+        const ti2 = document.getElementById('liveTextInput'); if (ti2) { ti2.disabled = true; ti2.placeholder = 'Inicie a sessão para falar ou digitar...'; }
+        const bs = document.getElementById('btnLiveSend'); if (bs) bs.disabled = true;
       }
 
       function bindLiveEvents() {
