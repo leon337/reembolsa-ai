@@ -215,6 +215,23 @@
                 </select>
               </div>
             </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="inputCnpj" class="block text-xs font-semibold text-slate-700 mb-1">CNPJ (opcional)</label>
+                <input id="inputCnpj" type="text" placeholder="00.000.000/0001-00" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+              </div>
+              <div>
+                <label for="inputPayment" class="block text-xs font-semibold text-slate-700 mb-1">Forma de Pagamento</label>
+                <select id="inputPayment" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+                  <option value="Reembolsável">Reembolsável (Pessoal)</option>
+                  <option value="Cartão Corporativo">Cartão Corporativo</option>
+                </select>
+              </div>
+            </div>
+            <div id="aiWarningBanner" class="hidden rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 flex items-start gap-2">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+              <span id="aiWarningText"></span>
+            </div>
             <div>
               <label for="inputNotes" class="block text-xs font-semibold text-slate-700 mb-1">Observação (opcional)</label>
               <input id="inputNotes" type="text" placeholder="Ex: Reunião com cliente, NF-e nº 1234..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
@@ -344,6 +361,7 @@
           <div><label for="pdfEmployee" class="block text-xs font-semibold text-slate-700 mb-1">Colaborador</label><input id="pdfEmployee" type="text" placeholder="Nome do colaborador" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
           <div><label for="pdfCompany" class="block text-xs font-semibold text-slate-700 mb-1">Empresa</label><input id="pdfCompany" type="text" placeholder="Nome da empresa" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
           <div><label for="pdfDepartment" class="block text-xs font-semibold text-slate-700 mb-1">Departamento</label><input id="pdfDepartment" type="text" placeholder="Departamento" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+          <div><label for="pdfAdvance" class="block text-xs font-semibold text-slate-700 mb-1">Adiantamento Recebido (R$)</label><input id="pdfAdvance" type="number" step="0.01" min="0" value="0" placeholder="0,00" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
           <div><label for="pdfCostCenter" class="block text-xs font-semibold text-slate-700 mb-1">Centro de Custo / Projeto</label><input id="pdfCostCenter" type="text" placeholder="Ex: Viagem Clientes" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
         </div>
         <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
@@ -357,6 +375,7 @@
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
         <button id="btnCancelPdf" type="button" class="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+        <button id="btnExportCsv" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"><i data-lucide="table" class="w-4 h-4"></i><span>CSV (Excel/ERP)</span></button>
         <button id="btnDownloadPdf" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm"><i data-lucide="file-down" class="w-4 h-4"></i><span>Baixar PDF para Empresa</span></button>
       </div>
     </div>
@@ -470,11 +489,56 @@
         cameraStream: null,
         pendingConfirmAction: null,
         sampleIndex: 0,
-        serverAiReady: true
+        serverAiReady: true,
+        lastMeta: { isFiscalDocument: true, documentType: 'OTHER', confidence: 1, warnings: [] }
       };
 
       function safeGetItem(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
       function safeSetItem(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
+
+      // IndexedDB persistence (eliminates 5MB localStorage limit for receipt photos)
+      function openExpensesDB() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+          const req = indexedDB.open('ReembolsaAIDB', 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      async function idbGet(key) {
+        try {
+          const db = await openExpensesDB();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction('kv', 'readonly');
+            const req = tx.objectStore('kv').get(key);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        } catch (e) { return null; }
+      }
+      async function idbSet(key, val) {
+        try {
+          const db = await openExpensesDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction('kv', 'readwrite');
+            tx.objectStore('kv').put(val, key);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (e) { safeSetItem(key, JSON.stringify(val)); }
+      }
+      function isDuplicateExpense(candidate, ignoreId = '') {
+        return state.expenses.some((e) => {
+          if (ignoreId && e.id === ignoreId) return false;
+          const sameAmt = Math.abs((Number(e.amount) || 0) - (Number(candidate.amount) || 0)) < 0.01;
+          const sameDate = e.date && candidate.date && e.date === candidate.date;
+          return sameAmt && sameDate;
+        });
+      }
 
       function formatBRL(value) {
         return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -571,17 +635,31 @@
         }));
       }
 
-      function loadState() {
+      async function loadState() {
         const savedSettings = safeGetItem(SETTINGS_KEY);
         if (savedSettings) { try { Object.assign(state.settings, JSON.parse(savedSettings)); } catch (e) {} }
+        const idbExpenses = await idbGet(STORAGE_KEY);
+        if (Array.isArray(idbExpenses)) {
+          state.expenses = idbExpenses;
+          return;
+        }
         const savedExpenses = safeGetItem(STORAGE_KEY);
         if (savedExpenses) {
-          try { const parsed = JSON.parse(savedExpenses); if (Array.isArray(parsed)) { state.expenses = parsed; return; } } catch (e) {}
+          try {
+            const parsed = JSON.parse(savedExpenses);
+            if (Array.isArray(parsed)) {
+              state.expenses = parsed;
+              await idbSet(STORAGE_KEY, state.expenses);
+              return;
+            }
+          } catch (e) {}
         }
         state.expenses = buildInitialSamples();
         saveExpenses();
       }
-      function saveExpenses() { safeSetItem(STORAGE_KEY, JSON.stringify(state.expenses)); }
+      function saveExpenses() {
+        idbSet(STORAGE_KEY, state.expenses);
+      }
       function saveSettings() { safeSetItem(SETTINGS_KEY, JSON.stringify(state.settings)); updateAiStatusBadge(); }
 
       function updateAiStatusBadge() {
@@ -670,10 +748,16 @@
         return {
           product: parsed.product || '',
           location: parsed.location || '',
+          cnpj: parsed.cnpj || '',
           date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : todayISO(),
           time: /^\d{2}:\d{2}$/.test(parsed.time || '') ? parsed.time : nowTimeHHMM(),
           amount: parsed.amount ? Number(parsed.amount).toFixed(2) : '',
           category: CATEGORY_COLORS[parsed.category] ? parsed.category : inferCategory(`${parsed.location} ${parsed.product}`),
+          paymentMethod: parsed.paymentMethod === 'Cartão Corporativo' ? 'Cartão Corporativo' : 'Reembolsável',
+          documentType: parsed.documentType || 'OTHER',
+          isFiscalDocument: parsed.isFiscalDocument !== false,
+          confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 1,
+          warnings: Array.isArray(parsed.warnings) ? parsed.warnings : [],
           modelUsed: parsed.modelUsed || 'gemini'
         };
       }
@@ -733,6 +817,29 @@
             document.getElementById('inputTime').value = extracted.time || nowTimeHHMM();
             document.getElementById('inputAmount').value = extracted.amount || '';
             document.getElementById('inputCategory').value = extracted.category || 'Outros';
+            document.getElementById('inputCnpj').value = extracted.cnpj || '';
+            document.getElementById('inputPayment').value = extracted.paymentMethod || 'Reembolsável';
+            state.lastMeta = {
+              isFiscalDocument: extracted.isFiscalDocument !== false,
+              documentType: extracted.documentType || 'OTHER',
+              confidence: typeof extracted.confidence === 'number' ? extracted.confidence : 1,
+              warnings: Array.isArray(extracted.warnings) ? extracted.warnings : []
+            };
+            const warnBanner = document.getElementById('aiWarningBanner');
+            const warnText = document.getElementById('aiWarningText');
+            const allWarns = [...state.lastMeta.warnings];
+            if (!state.lastMeta.isFiscalDocument && !allWarns.some(w => /maquininha|fiscal/i.test(w))) {
+              allWarns.unshift('Atenção: este parece ser um comprovante de maquininha (não fiscal).');
+            }
+            if (state.lastMeta.confidence < 0.8) {
+              allWarns.push('Baixa legibilidade detectada — confira valor e data antes de salvar.');
+            }
+            if (allWarns.length > 0) {
+              warnText.textContent = allWarns.join(' ');
+              warnBanner.classList.remove('hidden');
+            } else {
+              warnBanner.classList.add('hidden');
+            }
             extractionBadge.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-600"></i><span class="text-indigo-700 font-semibold">${escapeHtml(engineLabel)}</span>`;
             if (window.lucide) window.lucide.createIcons({ nodes: [extractionBadge] });
             showToast('Dados extraídos com Gemini IA! Revise e adicione à timeline.', 'success');
@@ -761,11 +868,12 @@
         reader.onload = (e) => {
           const img = new Image();
           img.onload = () => {
-            const maxDim = 1200; let w = img.width, h = img.height;
-            if (w > maxDim || h > maxDim) { const r = Math.min(maxDim / w, maxDim / h); w = Math.round(w * r); h = Math.round(h * r); }
+            let w = img.width, h = img.height;
+            if (w > 1200) { const r = 1200 / w; w = 1200; h = Math.round(h * r); }
+            if (h > 2600) { const r = 2600 / h; h = 2600; w = Math.round(w * r); }
             const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
             canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-            const compressed = canvas.toDataURL('image/jpeg', 0.82);
+            const compressed = canvas.toDataURL('image/jpeg', 0.85);
             setPreviewImage(compressed);
             runReceiptExtraction(compressed);
           };
@@ -783,6 +891,8 @@
         document.getElementById('btnSubmitLabel').textContent = 'Adicionar à Timeline';
         setPreviewImage('');
         document.getElementById('fileInput').value = '';
+        document.getElementById('aiWarningBanner')?.classList.add('hidden');
+        state.lastMeta = { isFiscalDocument: true, documentType: 'OTHER', confidence: 1, warnings: [] };
       }
 
       function getSortedFilteredExpenses() {
@@ -805,9 +915,13 @@
       function renderKPIs() {
         const list = state.expenses;
         const total = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const corpTotal = list.filter(e => e.paymentMethod === 'Cartão Corporativo').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const reimbTotal = total - corpTotal;
         const count = list.length;
-        document.getElementById('kpiTotal').textContent = formatBRL(total);
-        document.getElementById('kpiTotalSub').textContent = count === 1 ? '1 comprovante registrado' : `${count} comprovantes registrados`;
+        document.getElementById('kpiTotal').textContent = formatBRL(reimbTotal);
+        document.getElementById('kpiTotalSub').textContent = corpTotal > 0
+          ? `${count} itens • Total gasto: ${formatBRL(total)} (Corp: ${formatBRL(corpTotal)})`
+          : (count === 1 ? '1 comprovante registrado' : `${count} comprovantes registrados`);
         document.getElementById('kpiAverage').textContent = `Ticket médio: ${formatBRL(count > 0 ? total / count : 0)}`;
         if (count > 0) {
           const dates = list.map(e => e.date).filter(Boolean).sort();
@@ -855,7 +969,10 @@
         const thumbHtml = exp.image
           ? `<button type="button" data-action="zoom" data-id="${escapeHtml(exp.id)}" class="w-14 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 shrink-0 hover:ring-2 hover:ring-emerald-500 transition-all group relative"><img src="${exp.image}" alt="Recibo" class="w-full h-full object-cover" /><span class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/25 flex items-center justify-center"><i data-lucide="zoom-in" class="w-4 h-4 text-white opacity-0 group-hover:opacity-100"></i></span></button>`
           : `<div class="w-14 h-16 rounded-lg border border-dashed border-slate-200 bg-slate-50 shrink-0 flex items-center justify-center text-slate-300"><i data-lucide="receipt" class="w-5 h-5"></i></div>`;
-        return `<div class="relative"><div class="absolute -left-[29px] top-4 w-3.5 h-3.5 rounded-full bg-white border-[3px] border-emerald-500 shadow-sm"></div><div class="rounded-xl border border-slate-200 bg-white hover:border-emerald-300 hover:shadow-sm transition-all p-3.5 flex gap-3 items-start">${thumbHtml}<div class="flex-1 min-w-0"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center flex-wrap gap-1.5 mb-1"><span class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md"><i data-lucide="clock" class="w-3 h-3 text-slate-400"></i>${escapeHtml(exp.time || '--:--')}</span><span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${catStyle}">${escapeHtml(exp.category || 'Outros')}</span></div><h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(exp.product)}</h3><p class="text-xs text-slate-600 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="map-pin" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate">${escapeHtml(exp.location)}</span></p>${exp.notes ? `<p class="text-[11px] text-slate-500 mt-1 line-clamp-1">${escapeHtml(exp.notes)}</p>` : ''}</div><div class="text-right shrink-0 flex flex-col items-end justify-between gap-2"><div class="text-sm sm:text-base font-extrabold text-emerald-700">${formatBRL(exp.amount)}</div><div class="flex items-center gap-1"><button type="button" data-action="edit" data-id="${escapeHtml(exp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button type="button" data-action="delete" data-id="${escapeHtml(exp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div></div></div></div></div>`;
+        return `<div class="relative"><div class="absolute -left-[29px] top-4 w-3.5 h-3.5 rounded-full bg-white border-[3px] border-emerald-500 shadow-sm"></div><div class="rounded-xl border border-slate-200 bg-white hover:border-emerald-300 hover:shadow-sm transition-all p-3.5 flex gap-3 items-start">${thumbHtml}<div class="flex-1 min-w-0"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center flex-wrap gap-1.5 mb-1"><span class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md"><i data-lucide="clock" class="w-3 h-3 text-slate-400"></i>${escapeHtml(exp.time || '--:--')}</span><span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${catStyle}">${escapeHtml(exp.category || 'Outros')}</span></div><h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(exp.product)}</h3>
+                    ${exp.paymentMethod === 'Cartão Corporativo' ? '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 mr-1">Cartão Corporativo</span>' : ''}
+                    ${exp.isFiscalDocument === false ? '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 mr-1">Não fiscal (POS)</span>' : ''}
+                    ${isDuplicateExpense(exp, exp.id) ? '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">Possível duplicata</span>' : ''}<p class="text-xs text-slate-600 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="map-pin" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate">${escapeHtml(exp.location)}</span></p>${exp.notes ? `<p class="text-[11px] text-slate-500 mt-1 line-clamp-1">${escapeHtml(exp.notes)}</p>` : ''}</div><div class="text-right shrink-0 flex flex-col items-end justify-between gap-2"><div class="text-sm sm:text-base font-extrabold text-emerald-700">${formatBRL(exp.amount)}</div><div class="flex items-center gap-1"><button type="button" data-action="edit" data-id="${escapeHtml(exp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button type="button" data-action="delete" data-id="${escapeHtml(exp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div></div></div></div></div>`;
       }
 
       async function openCameraModal() {
@@ -903,6 +1020,34 @@
         document.getElementById('pdfModal').classList.remove('hidden');
       }
 
+      function exportCSVReport() {
+        if (state.expenses.length === 0) { showToast('Nenhuma despesa para exportar.', 'error'); return; }
+        const sorted = [...state.expenses].sort((a, b) => `${a.date || ''}T${a.time || ''}`.localeCompare(`${b.date || ''}T${b.time || ''}`));
+        const headers = ['Item', 'Data', 'Horario', 'Estabelecimento', 'CNPJ', 'Produto_Descricao', 'Categoria', 'Forma_Pagamento', 'Fiscal', 'Valor_BRL', 'Observacoes'];
+        const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+        const rows = sorted.map((e, i) => [
+          String(i + 1).padStart(2, '0'),
+          formatDateBR(e.date),
+          e.time || '',
+          e.location || '',
+          e.cnpj || '',
+          e.product || '',
+          e.category || 'Outros',
+          e.paymentMethod || 'Reembolsável',
+          e.isFiscalDocument === false ? 'Nao_Fiscal_POS' : 'Fiscal',
+          Number(e.amount || 0).toFixed(2).replace('.', ','),
+          e.notes || ''
+        ].map(esc).join(';'));
+        const csv = '\uFEFF' + headers.join(';') + '\r\n' + rows.join('\r\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `prestacao_contas_${todayISO()}.csv`;
+        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+        showToast('Planilha CSV (Excel/ERP) exportada!', 'success');
+      }
+
       function generatePDFReport() {
         if (!window.jspdf || !window.jspdf.jsPDF) { showToast('Biblioteca de PDF carregando...', 'error'); return; }
         state.settings.employee = document.getElementById('pdfEmployee').value.trim();
@@ -910,97 +1055,145 @@
         state.settings.department = document.getElementById('pdfDepartment').value.trim();
         state.settings.costCenter = document.getElementById('pdfCostCenter').value.trim();
         saveSettings();
+
+        const advance = Math.max(0, parseFloat(document.getElementById('pdfAdvance')?.value || '0') || 0);
         const includePhotos = document.getElementById('pdfIncludePhotos').checked;
         const sorted = [...state.expenses].sort((a, b) => `${a.date || ''}T${a.time || ''}`.localeCompare(`${b.date || ''}T${b.time || ''}`));
         const total = sorted.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const corpTotal = sorted.filter(e => e.paymentMethod === 'Cartão Corporativo').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        const reimbGross = total - corpTotal;
+        const netBalance = reimbGross - advance;
+        const rdvId = 'RDV-' + todayISO().replace(/-/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
+        const emittedFull = new Date().toLocaleString('pt-BR');
+
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
         const pageWidth = doc.internal.pageSize.getWidth(), pageHeight = doc.internal.pageSize.getHeight();
 
         doc.setFillColor(5, 150, 105); doc.rect(0, 0, pageWidth, 28, 'F');
-        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
-        doc.text('RELATÓRIO DE PRESTAÇÃO DE CONTAS', 14, 13);
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
-        doc.text('Solicitação de Reembolso de Despesas Corporativas', 14, 20);
-        doc.setFontSize(9); doc.text(`Emitido em: ${new Date().toLocaleDateString('pt-BR')}`, pageWidth - 14, 13, { align: 'right' });
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(`TOTAL: ${formatBRL(total)}`, pageWidth - 14, 21, { align: 'right' });
+        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+        doc.text('RELATÓRIO DE PRESTAÇÃO DE CONTAS (RDV)', 14, 12.5);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+        doc.text(`Protocolo: ${rdvId}  •  Emitido em: ${emittedFull}`, 14, 20);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+        doc.text(`LÍQUIDO: ${formatBRL(netBalance)}`, pageWidth - 14, 17, { align: 'right' });
 
         doc.setDrawColor(226, 232, 240); doc.setFillColor(248, 250, 252);
-        doc.roundedRect(14, 34, pageWidth - 28, 24, 2.5, 2.5, 'FD');
-        doc.setTextColor(71, 85, 105); doc.setFontSize(8.5); doc.setFont('helvetica', 'bold');
-        doc.text('COLABORADOR:', 18, 41); doc.text('DEPARTAMENTO:', 18, 48); doc.text('PERÍODO:', 18, 55);
-        doc.text('EMPRESA:', 110, 41); doc.text('CENTRO DE CUSTO:', 110, 48); doc.text('QTD. ITENS:', 110, 55);
+        doc.roundedRect(14, 33, pageWidth - 28, 24, 2.5, 2.5, 'FD');
+        doc.setTextColor(71, 85, 105); doc.setFontSize(8.2); doc.setFont('helvetica', 'bold');
+        doc.text('COLABORADOR:', 18, 40); doc.text('DEPARTAMENTO:', 18, 47); doc.text('PERÍODO:', 18, 54);
+        doc.text('EMPRESA:', 110, 40); doc.text('CENTRO DE CUSTO:', 110, 47); doc.text('COMPROVANTES:', 110, 54);
         const firstDate = formatDateBR(sorted[0]?.date), lastDate = formatDateBR(sorted[sorted.length - 1]?.date);
         doc.setFont('helvetica', 'normal'); doc.setTextColor(15, 23, 42);
-        doc.text(state.settings.employee || 'Não informado', 46, 41);
-        doc.text(state.settings.department || 'Não informado', 46, 48);
-        doc.text(firstDate === lastDate ? firstDate : `${firstDate} a ${lastDate}`, 46, 55);
-        doc.text(state.settings.company || 'Não informado', 143, 41);
-        doc.text(state.settings.costCenter || 'Não informado', 143, 48);
-        doc.text(`${sorted.length} comprovante(s)`, 143, 55);
+        doc.text(state.settings.employee || 'Não informado', 46, 40);
+        doc.text(state.settings.department || 'Não informado', 46, 47);
+        doc.text(firstDate === lastDate ? firstDate : `${firstDate} a ${lastDate}`, 46, 54);
+        doc.text(state.settings.company || 'Não informado', 143, 40);
+        doc.text(state.settings.costCenter || 'Não informado', 143, 47);
+        doc.text(`${sorted.length} item(ns)`, 143, 54);
 
         doc.autoTable({
-          startY: 64,
-          head: [['#', 'Data / Hora', 'Estabelecimento', 'Produto / Descrição', 'Categoria', 'Valor']],
-          body: sorted.map((exp, idx) => [String(idx + 1).padStart(2, '0'), `${formatDateBR(exp.date)}\n${exp.time || '--:--'}`, exp.location || '—', exp.notes ? `${exp.product}\n(${exp.notes})` : (exp.product || '—'), exp.category || 'Outros', formatBRL(exp.amount)]),
-          foot: [['', '', '', '', 'TOTAL A REEMBOLSAR', formatBRL(total)]],
+          startY: 62,
+          head: [['#', 'Data / Hora', 'Estabelecimento / CNPJ', 'Produto / Descrição', 'Pagamento', 'Valor']],
+          body: sorted.map((exp, idx) => [
+            String(idx + 1).padStart(2, '0'),
+            `${formatDateBR(exp.date)}\n${exp.time || '--:--'}`,
+            exp.cnpj ? `${exp.location}\nCNPJ: ${exp.cnpj}` : (exp.location || '—'),
+            (exp.product || '—') + (exp.notes ? `\n(${exp.notes})` : '') + (exp.isFiscalDocument === false ? '\n[Aviso: Comprovante POS]' : ''),
+            `${exp.paymentMethod === 'Cartão Corporativo' ? 'Cartão Corp.' : 'Reembolsável'}\n(${exp.category || 'Outros'})`,
+            formatBRL(exp.amount)
+          ]),
+          foot: [['', '', '', '', 'TOTAL GERAL', formatBRL(total)]],
           theme: 'grid',
-          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
-          footStyles: { fillColor: [236, 253, 245], textColor: [4, 120, 87], fontSize: 9.5, fontStyle: 'bold' },
-          styles: { fontSize: 8.2, cellPadding: 2.8, textColor: [30, 41, 59], valign: 'middle' },
-          columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 24, halign: 'center' }, 2: { cellWidth: 38 }, 3: { cellWidth: 56 }, 4: { cellWidth: 26, halign: 'center' }, 5: { cellWidth: 28, halign: 'right', fontStyle: 'bold' } },
-          margin: { left: 14, right: 14 }
+          headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+          footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontSize: 9, fontStyle: 'bold' },
+          styles: { fontSize: 7.8, cellPadding: 2.4, textColor: [30, 41, 59], valign: 'middle' },
+          columnStyles: {
+            0: { cellWidth: 9, halign: 'center' },
+            1: { cellWidth: 22, halign: 'center' },
+            2: { cellWidth: 42 },
+            3: { cellWidth: 53 },
+            4: { cellWidth: 30, halign: 'center' },
+            5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }
+          },
+          margin: { left: 14, right: 14, bottom: 18 }
         });
 
-        let finalY = doc.lastAutoTable.finalY + 8;
-        const catTotals = {};
-        for (const e of sorted) { const c = e.category || 'Outros'; catTotals[c] = (catTotals[c] || 0) + (Number(e.amount) || 0); }
-        if (finalY > pageHeight - 60) { doc.addPage(); finalY = 20; }
+        // Financial Reconciliation Table
+        let finalY = doc.lastAutoTable.finalY + 7;
+        if (finalY > pageHeight - 75) { doc.addPage(); finalY = 20; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(15, 23, 42);
-        doc.text('Resumo por Categoria', 14, finalY);
+        doc.text('Fechamento Financeiro', 14, finalY);
         doc.autoTable({
-          startY: finalY + 3,
-          head: [['Categoria', 'Participação', 'Subtotal']],
-          body: Object.entries(catTotals).sort((a, b) => b[1] - a[1]).map(([cat, val]) => [cat, `${total > 0 ? ((val / total) * 100).toFixed(1) : '0.0'}%`, formatBRL(val)]),
-          theme: 'striped', headStyles: { fillColor: [71, 85, 105], textColor: 255, fontSize: 8.5 },
-          styles: { fontSize: 8.5, cellPadding: 2.5 },
-          columnStyles: { 0: { cellWidth: 70 }, 1: { cellWidth: 30, halign: 'center' }, 2: { cellWidth: 40, halign: 'right', fontStyle: 'bold' } },
+          startY: finalY + 2.5,
+          body: [
+            ['Total Geral das Despesas', formatBRL(total)],
+            ['(-) Despesas em Cartão Corporativo', formatBRL(corpTotal)],
+            ['(-) Adiantamento Recebido', formatBRL(advance)],
+            [netBalance >= 0 ? 'SALDO LÍQUIDO A REEMBOLSAR AO COLABORADOR' : 'SALDO A DEVOLVER À EMPRESA', formatBRL(Math.abs(netBalance))]
+          ],
+          theme: 'grid',
+          styles: { fontSize: 8.5, cellPadding: 2.6 },
+          columnStyles: { 0: { cellWidth: 132 }, 1: { cellWidth: 50, halign: 'right', fontStyle: 'bold' } },
+          didParseCell: (data) => {
+            if (data.row.index === 3) {
+              data.cell.styles.fillColor = [236, 253, 245];
+              data.cell.styles.textColor = [4, 120, 87];
+              data.cell.styles.fontStyle = 'bold';
+            }
+          },
           margin: { left: 14, right: 14 }
         });
 
         let sigY = doc.lastAutoTable.finalY + 22;
-        if (sigY > pageHeight - 25) { doc.addPage(); sigY = 35; }
+        if (sigY > pageHeight - 28) { doc.addPage(); sigY = 35; }
         doc.setDrawColor(148, 163, 184); doc.line(20, sigY, 90, sigY); doc.line(120, sigY, 190, sigY);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(71, 85, 105);
         doc.text(state.settings.employee || 'Assinatura do Colaborador', 55, sigY + 5, { align: 'center' });
         doc.text('Aprovação / Financeiro', 155, sigY + 5, { align: 'center' });
 
+        // Appendix: 2 large receipts per A4 page for razor-sharp thermal NFC-e legibility
         if (includePhotos) {
           const withImg = sorted.map((exp, idx) => ({ exp, num: idx + 1 })).filter(i => Boolean(i.exp.image));
           if (withImg.length > 0) {
-            doc.addPage(); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(15, 23, 42);
-            doc.text('Anexo: Comprovantes Fotográficos', 14, 18);
-            const colW = 86, cardH = 116, gapX = 10, gapY = 10;
+            const colW = 87, cardH = 232, gapX = 8;
             withImg.forEach((entry, i) => {
-              const pos = i % 4;
-              if (i > 0 && pos === 0) { doc.addPage(); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(15, 23, 42); doc.text('Anexo: Comprovantes Fotográficos (cont.)', 14, 18); }
-              const x = 14 + (pos % 2) * (colW + gapX), y = 26 + Math.floor(pos / 2) * (cardH + gapY);
-              doc.setDrawColor(203, 213, 225); doc.roundedRect(x, y, colW, cardH, 2, 2);
-              doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42);
-              doc.text(`#${String(entry.num).padStart(2, '0')} - ${entry.exp.location}`.slice(0, 38), x + 3, y + 6.5);
-              doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8); doc.setTextColor(71, 85, 105);
-              doc.text(`${formatDateBR(entry.exp.date)} ${entry.exp.time || ''} | ${formatBRL(entry.exp.amount)}`, x + 3, y + 11.5);
-              try { doc.addImage(entry.exp.image, entry.exp.image.includes('image/png') ? 'PNG' : 'JPEG', x + 4, y + 15, colW - 8, cardH - 19, undefined, 'FAST'); }
-              catch (e) { doc.text('Imagem indisponível', x + 10, y + 55); }
+              const pos = i % 2;
+              if (pos === 0) {
+                doc.addPage();
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(15, 23, 42);
+                doc.text(`Anexo: Comprovantes Fotográficos (${rdvId})`, 14, 17);
+              }
+              const x = 14 + pos * (colW + gapX), y = 24;
+              doc.setDrawColor(203, 213, 225); doc.roundedRect(x, y, colW, cardH, 2.5, 2.5);
+              doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(15, 23, 42);
+              doc.text(`#${String(entry.num).padStart(2, '0')} — ${entry.exp.location}`.slice(0, 38), x + 3.5, y + 7);
+              doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(71, 85, 105);
+              doc.text(`${formatDateBR(entry.exp.date)} ${entry.exp.time || ''} • ${formatBRL(entry.exp.amount)} • ${entry.exp.paymentMethod === 'Cartão Corporativo' ? 'Corp.' : 'Reemb.'}`, x + 3.5, y + 12.5);
+              try {
+                const imgType = entry.exp.image.includes('image/png') ? 'PNG' : 'JPEG';
+                doc.addImage(entry.exp.image, imgType, x + 4, y + 16, colW - 8, cardH - 20, undefined, 'FAST');
+              } catch (e) { doc.text('Imagem indisponível', x + 10, y + 60); }
             });
           }
+        }
+
+        // Page numbering "Página X de Y" on every page
+        const totalPages = doc.internal.getNumberOfPages();
+        for (let p = 1; p <= totalPages; p++) {
+          doc.setPage(p);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(100, 116, 139);
+          doc.text(`${rdvId}  •  ReembolsaAI`, 14, pageHeight - 8);
+          doc.text(`Página ${p} de ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
         }
 
         const safeName = (state.settings.employee || 'reembolso').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
         const fileName = `prestacao_contas_${safeName}_${todayISO()}.pdf`;
         doc.save(fileName);
         document.getElementById('pdfModal').classList.add('hidden');
-        showToast(`PDF "${fileName}" gerado com sucesso!`, 'success');
+        showToast(`PDF "${fileName}" (${totalPages} pág.) gerado com sucesso!`, 'success');
       }
 
       function bindEvents() {
@@ -1033,14 +1226,24 @@
           const amount = parseFloat(document.getElementById('inputAmount').value);
           const category = document.getElementById('inputCategory').value;
           const notes = document.getElementById('inputNotes').value.trim();
+          const cnpj = document.getElementById('inputCnpj').value.trim();
+          const paymentMethod = document.getElementById('inputPayment').value || 'Reembolsável';
           const editingId = document.getElementById('editingId').value;
           if (!product || !location || !date || isNaN(amount) || amount <= 0) { showToast('Preencha os campos obrigatórios.', 'error'); return; }
+          const dup = isDuplicateExpense({ date, amount }, editingId);
           if (editingId) {
             const idx = state.expenses.findIndex(i => i.id === editingId);
-            if (idx !== -1) { state.expenses[idx] = { ...state.expenses[idx], product, location, date, time: time || '00:00', amount: Number(amount.toFixed(2)), category, notes, image: state.currentImageDataUrl || '' }; showToast('Despesa atualizada.', 'success'); }
+            if (idx !== -1) { state.expenses[idx] = { ...state.expenses[idx], product, location, cnpj, paymentMethod, date, time: time || '00:00', amount: Number(amount.toFixed(2)), category, notes, image: state.currentImageDataUrl || '' }; showToast('Despesa atualizada.', 'success'); }
           } else {
-            state.expenses.push({ id: 'exp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), product, location, date, time: time || '00:00', amount: Number(amount.toFixed(2)), category, notes, image: state.currentImageDataUrl || '' });
-            showToast('Comprovante adicionado em ordem cronológica!', 'success');
+            state.expenses.push({
+              id: 'exp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+              product, location, cnpj, paymentMethod,
+              isFiscalDocument: state.lastMeta.isFiscalDocument !== false,
+              documentType: state.lastMeta.documentType || 'OTHER',
+              date, time: time || '00:00', amount: Number(amount.toFixed(2)), category, notes,
+              image: state.currentImageDataUrl || ''
+            });
+            showToast(dup ? 'Adicionado! Atenção: existe outro lançamento com mesma data e valor.' : 'Comprovante adicionado em ordem cronológica!', dup ? 'info' : 'success');
           }
           saveExpenses(); resetForm(); renderAll();
         });
@@ -1066,6 +1269,8 @@
             document.getElementById('inputAmount').value = Number(exp.amount).toFixed(2);
             document.getElementById('inputCategory').value = exp.category;
             document.getElementById('inputNotes').value = exp.notes || '';
+            document.getElementById('inputCnpj').value = exp.cnpj || '';
+            document.getElementById('inputPayment').value = exp.paymentMethod || 'Reembolsável';
             setPreviewImage(exp.image || '');
             document.getElementById('formHeading').textContent = 'Editar Comprovante';
             document.getElementById('btnSubmitLabel').textContent = 'Salvar Alterações';
@@ -1141,6 +1346,7 @@
         document.getElementById('btnClosePdfModal').addEventListener('click', () => document.getElementById('pdfModal').classList.add('hidden'));
         document.getElementById('btnCancelPdf').addEventListener('click', () => document.getElementById('pdfModal').classList.add('hidden'));
         document.getElementById('btnDownloadPdf').addEventListener('click', generatePDFReport);
+        document.getElementById('btnExportCsv').addEventListener('click', exportCSVReport);
       }
 
       async function checkServerHealth() {
@@ -1307,6 +1513,12 @@
                 if (fc.name === 'registrar_comprovante') {
                   const a = fc.args || {};
                   const snap = captureLiveVideoFrame() || liveLastFrameDataUrl || '';
+                  const dupLive = isDuplicateExpense({ date: /^\d{4}-\d{2}-\d{2}$/.test(a.date || '') ? a.date : todayISO(), amount: Number(a.amount || 0) });
+                  if (dupLive) {
+                    appendLiveBubble('tool', '⚠ Possível duplicata ignorada (' + formatBRL(a.amount) + ')');
+                    responses.push({ id: fc.id, name: fc.name, response: { result: { ok: false, warning: 'Já existe uma despesa com mesma data e valor. Avise o usuário para evitar duplicidade.' } } });
+                    continue;
+                  }
                   const newExp = {
                     id: 'exp-live-' + Date.now(),
                     product: String(a.product || 'Despesa registrada via Gemini Live'),
@@ -1438,8 +1650,8 @@
         });
       }
 
-      function init() {
-        loadState();
+      async function init() {
+        await loadState();
         updateAiStatusBadge();
         document.getElementById('inputDate').value = todayISO();
         document.getElementById('inputTime').value = nowTimeHHMM();
