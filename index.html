@@ -10,7 +10,6 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body {
@@ -59,8 +58,8 @@
       </div>
       <div class="flex items-center gap-2">
         <button id="btnAiStatus" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium border transition-colors bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100" title="Configurar IA e Relatório">
-          <span id="aiStatusDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
-          <span id="aiStatusLabel">OCR Local</span>
+          <span id="aiStatusDot" class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          <span id="aiStatusLabel">Gemini IA Ativo</span>
         </button>
         <button id="btnOpenSettings" type="button" class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors" title="Configurações">
           <i data-lucide="settings" class="w-4 h-4"></i>
@@ -413,7 +412,7 @@
         cameraStream: null,
         pendingConfirmAction: null,
         sampleIndex: 0,
-        serverAiReady: false
+        serverAiReady: true
       };
 
       function safeGetItem(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -533,12 +532,9 @@
         if (state.settings.apiKey && state.settings.apiKey.trim().length > 10) {
           dot.className = 'w-2 h-2 rounded-full bg-indigo-500';
           label.textContent = 'Gemini IA (Chave Própria)';
-        } else if (state.serverAiReady) {
-          dot.className = 'w-2 h-2 rounded-full bg-indigo-500';
-          label.textContent = 'Gemini IA Integrado';
         } else {
-          dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-          label.textContent = 'OCR Local';
+          dot.className = 'w-2 h-2 rounded-full bg-indigo-500';
+          label.textContent = 'Gemini IA Ativo';
         }
       }
 
@@ -601,13 +597,17 @@
         };
       }
 
+      const GEMINI_ENDPOINT = 'https://ypocndnfbujvxwglrnzc.supabase.co/functions/v1/reembolsa-analyze';
       async function analyzeWithServerBackend(dataUrl) {
-        const response = await fetch('/api/analyze', {
+        const response = await fetch(GEMINI_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ imageDataUrl: dataUrl })
         });
-        if (!response.ok) throw new Error(`Erro servidor IA (${response.status})`);
+        if (!response.ok) {
+          const errBody = await response.text().catch(() => '');
+          throw new Error(`Erro Gemini IA (${response.status}): ${errBody.slice(0, 120)}`);
+        }
         const parsed = await response.json();
         return {
           product: parsed.product || '',
@@ -615,7 +615,8 @@
           date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date || '') ? parsed.date : todayISO(),
           time: /^\d{2}:\d{2}$/.test(parsed.time || '') ? parsed.time : nowTimeHHMM(),
           amount: parsed.amount ? Number(parsed.amount).toFixed(2) : '',
-          category: CATEGORY_COLORS[parsed.category] ? parsed.category : inferCategory(`${parsed.location} ${parsed.product}`)
+          category: CATEGORY_COLORS[parsed.category] ? parsed.category : inferCategory(`${parsed.location} ${parsed.product}`),
+          modelUsed: parsed.modelUsed || 'gemini'
         };
       }
 
@@ -646,7 +647,7 @@
         };
       }
 
-      async function runReceiptExtraction(dataUrl, presetDemoData = null) {
+      async function runReceiptExtraction(dataUrl) {
         const scanOverlay = document.getElementById('scanOverlay');
         const scanStatusText = document.getElementById('scanStatusText');
         const extractionBadge = document.getElementById('extractionBadge');
@@ -657,46 +658,14 @@
           let engineLabel = '';
           const hasOwnKey = state.settings.apiKey && state.settings.apiKey.trim().length > 10;
 
-          if (presetDemoData) {
-            scanStatusText.textContent = 'Analisando comprovante com IA...';
-            await new Promise(r => setTimeout(r, 800));
-            extracted = {
-              product: presetDemoData.item, location: presetDemoData.store,
-              date: presetDemoData.date, time: presetDemoData.time,
-              amount: Number(presetDemoData.amount).toFixed(2), category: presetDemoData.category
-            };
-            engineLabel = 'Extraído com IA (Exemplo)';
-          } else if (state.serverAiReady && !hasOwnKey) {
-            scanStatusText.textContent = 'Analisando foto com Gemini IA integrado...';
-            try {
-              extracted = await analyzeWithServerBackend(dataUrl);
-              engineLabel = 'Extraído com Gemini IA';
-            } catch (err) {
-              scanStatusText.textContent = 'Fallback para OCR local...';
-              const ocrRes = await window.Tesseract.recognize(dataUrl, 'por');
-              extracted = parseReceiptText(ocrRes?.data?.text || '');
-              engineLabel = 'Extraído via OCR Local (fallback)';
-              showToast('IA do servidor indisponível; usamos OCR local.', 'info');
-            }
-          } else if (hasOwnKey) {
-            scanStatusText.textContent = 'Analisando foto com Gemini IA...';
-            try {
-              extracted = await analyzeWithGemini(dataUrl);
-              engineLabel = 'Extraído com Gemini IA';
-            } catch (err) {
-              scanStatusText.textContent = 'Fallback para OCR local...';
-              const ocrRes = await window.Tesseract.recognize(dataUrl, 'por');
-              extracted = parseReceiptText(ocrRes?.data?.text || '');
-              engineLabel = 'Extraído via OCR Local (fallback)';
-              showToast('Chave Gemini falhou; usamos OCR local.', 'info');
-            }
-          } else if (window.Tesseract) {
-            scanStatusText.textContent = 'Lendo comprovante (OCR no navegador)...';
-            const ocrRes = await window.Tesseract.recognize(dataUrl, 'por', {
-              logger: (m) => { if (m.status === 'recognizing text' && typeof m.progress === 'number') scanStatusText.textContent = `Lendo comprovante... ${Math.round(m.progress * 100)}%`; }
-            });
-            extracted = parseReceiptText(ocrRes?.data?.text || '');
-            engineLabel = 'Extraído via OCR Local';
+          if (hasOwnKey) {
+            scanStatusText.textContent = 'Analisando comprovante com Gemini IA...';
+            extracted = await analyzeWithGemini(dataUrl);
+            engineLabel = 'Extraído com Gemini IA (Chave Própria)';
+          } else {
+            scanStatusText.textContent = 'Analisando comprovante com Gemini IA...';
+            extracted = await analyzeWithServerBackend(dataUrl);
+            engineLabel = `Extraído com Gemini IA (${extracted.modelUsed || 'Gemini'})`;
           }
 
           if (extracted) {
@@ -706,14 +675,14 @@
             document.getElementById('inputTime').value = extracted.time || nowTimeHHMM();
             document.getElementById('inputAmount').value = extracted.amount || '';
             document.getElementById('inputCategory').value = extracted.category || 'Outros';
-            extractionBadge.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-600"></i><span class="text-emerald-700 font-semibold">${escapeHtml(engineLabel)}</span>`;
+            extractionBadge.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-600"></i><span class="text-indigo-700 font-semibold">${escapeHtml(engineLabel)}</span>`;
             if (window.lucide) window.lucide.createIcons({ nodes: [extractionBadge] });
-            showToast('Dados extraídos! Revise e clique em Adicionar à Timeline.', 'success');
+            showToast('Dados extraídos com Gemini IA! Revise e adicione à timeline.', 'success');
           }
         } catch (err) {
-          extractionBadge.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5 text-amber-600"></i><span class="text-amber-700">Preencha ou ajuste manualmente</span>`;
+          extractionBadge.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5 text-amber-600"></i><span class="text-amber-700">Falha na leitura IA — ajuste manualmente</span>`;
           if (window.lucide) window.lucide.createIcons({ nodes: [extractionBadge] });
-          showToast('Não foi possível ler todos os campos automaticamente.', 'error');
+          showToast('Não foi possível analisar com o Gemini agora. Tente novamente ou preencha manualmente.', 'error');
         } finally {
           scanOverlay.classList.add('hidden');
         }
@@ -994,7 +963,7 @@
           state.sampleIndex += 1;
           const imgUrl = generateReceiptImage(sample);
           setPreviewImage(imgUrl);
-          runReceiptExtraction(imgUrl, sample);
+          runReceiptExtraction(imgUrl);
         });
 
         document.getElementById('expenseForm').addEventListener('submit', (e) => {
@@ -1118,7 +1087,7 @@
 
       async function checkServerHealth() {
         try {
-          const res = await fetch('/health');
+          const res = await fetch(GEMINI_ENDPOINT);
           if (res.ok) {
             const data = await res.json();
             if (data && data.geminiConfigured) { state.serverAiReady = true; updateAiStatusBadge(); }
