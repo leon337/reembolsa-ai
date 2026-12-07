@@ -1,0 +1,12 @@
+{
+  "appId": "com.mcf.reembolsaai",
+  "appName": "ReembolsaAI",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
