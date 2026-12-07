@@ -53,7 +53,7 @@
           <i data-lucide="receipt-text" class="w-5 h-5"></i>
         </div>
         <div class="min-w-0">
-          <div class="flex items-center gap-1.5"><h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">ReembolsaAI</h1><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">v2.2.0</span></div>
+          <div class="flex items-center gap-1.5"><h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">ReembolsaAI</h1><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">v2.3.0</span></div>
           <p class="text-[11px] text-slate-500 hidden sm:block leading-none">Prestação de Contas com IA</p>
         </div>
       </div>
@@ -1929,9 +1929,44 @@
         document.getElementById('btnOpenAuthModal').addEventListener('click', openAuth);
         document.getElementById('btnCloseAuthModal').addEventListener('click', closeAuth);
 
+        let nativeGoogleInited = false;
         document.getElementById('btnGoogleLogin').addEventListener('click', async () => {
           if (!supabaseClient) return;
           showAuthError('');
+
+          // 1. Native Android Google Sign-In (Credential Manager bottom-sheet — no browser popup!)
+          if (isNativeCapacitor() && window.Capacitor?.Plugins?.SocialLogin) {
+            try {
+              const SL = window.Capacitor.Plugins.SocialLogin;
+              if (!nativeGoogleInited) {
+                await SL.initialize({ google: { webClientId: '655977428913-3nalvjbtjgousitjvsmgf4u0qsejh2qn.apps.googleusercontent.com' } });
+                nativeGoogleInited = true;
+              }
+              const res = await SL.login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+              const idToken = res?.result?.idToken;
+              if (idToken) {
+                const { data: authData, error: idErr } = await supabaseClient.auth.signInWithIdToken({
+                  provider: 'google',
+                  token: idToken
+                });
+                if (idErr) throw idErr;
+                if (authData?.user) {
+                  currentUser = authData.user;
+                  updateAuthUI();
+                  await syncCloudData(true);
+                  closeAuth();
+                  return;
+                }
+              }
+            } catch (nativeErr) {
+              const msg = String(nativeErr?.message || nativeErr || '');
+              if (/cancel/i.test(msg)) return;
+              // Fallback to web OAuth if Android SHA-1 client is not yet registered in Google Cloud
+              showToast('Usando login alternativo no navegador (verifique o SHA-1 Android no Google Cloud).', 'info');
+            }
+          }
+
+          // 2. Web OAuth (or fallback)
           const redirectTo = isNativeCapacitor()
             ? 'com.mcf.reembolsaai://auth-callback'
             : window.location.origin + window.location.pathname;
@@ -1940,9 +1975,7 @@
             options: { redirectTo, skipBrowserRedirect: isNativeCapacitor() }
           });
           if (error) {
-            showAuthError(error.message.includes('provider is not enabled')
-              ? 'Login Google ainda não foi ativado no painel do Supabase (Authentication > Providers > Google). Você já pode entrar com E-mail e Senha abaixo!'
-              : error.message);
+            showAuthError(error.message);
             return;
           }
           if (isNativeCapacitor() && data?.url) {
