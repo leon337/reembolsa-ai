@@ -1,5 +1,9 @@
 # Changelog — ReembolsaAI
 
+## [2.3.0] - 2026-12-07
+- **Google Sign-In Nativo no Android** (`@capgo/capacitor-social-login` + Credential Manager + `signInWithIdToken` no Supabase): exibe o seletor nativo de contas Google do próprio Android sem abrir página no navegador.
+- **Assinatura fixa de Release (PKCS12 Keystore)** no GitHub Actions: todas as próximas versões (`v2.3.1+`) atualizam por cima sem precisar desinstalar o app.
+
 ## [2.2.0] - 2026-12-07
 - **Autenticação Multiusuário (Google OAuth + E-mail/Senha)** via Supabase Auth com isolamento total por usuário (Row Level Security).
 - **Sincronização automática na nuvem** (`reembolsa_expenses` e `reembolsa_settings` no Supabase Postgres em `sa-east-1`) mantendo Web e App Android sempre sincronizados, com migração automática dos comprovantes locais ao fazer login.
