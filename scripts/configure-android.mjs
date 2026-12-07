@@ -86,3 +86,30 @@ if (!m2.includes('android:scheme="com.mcf.reembolsaai"')) {
   fs.writeFileSync(manifestPath, m2, 'utf8');
   console.log('Patched AndroidManifest.xml with OAuth Deep Link com.mcf.reembolsaai://auth-callback');
 }
+
+// 5. Configure Release Signing (PKCS12 keystore) in android/app/build.gradle
+let g2 = fs.readFileSync(gradlePath, 'utf8');
+if (!g2.includes('signingConfigs')) {
+  const signingBlock = `    signingConfigs {
+        release {
+            if (System.getenv("ANDROID_KEYSTORE_PASSWORD") != null) {
+                storeFile file("../reembolsa-release.p12")
+                storeType "PKCS12"
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {`;
+  g2 = g2.replace('    buildTypes {', signingBlock);
+  g2 = g2.replace(
+    '        release {
+            minifyEnabled false',
+    '        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false'
+  );
+  fs.writeFileSync(gradlePath, g2, 'utf8');
+  console.log('Patched build.gradle with fixed PKCS12 release signingConfig');
+}
